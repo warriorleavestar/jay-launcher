@@ -11,6 +11,8 @@
     <ApplicationVersion>$(MobileApplicationVersion)</ApplicationVersion>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <JayClassPathSeparator>$([System.IO.Path]::PathSeparator)</JayClassPathSeparator>
+    <JayTouchAsmJar>$(BaseIntermediateOutputPath)jay-asm/asm-9.9.1.jar</JayTouchAsmJar>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
   </PropertyGroup>
 
@@ -26,13 +28,15 @@
     <AndroidNativeLibrary Include="$(BaseIntermediateOutputPath)jay-easytier/x86_64/*.so" Abi="x86_64" />
     <AndroidAsset Include="$(BaseIntermediateOutputPath)jay-easytier/LICENSE" LogicalName="licenses/EasyTier-LICENSE" Condition="Exists('$(BaseIntermediateOutputPath)jay-easytier/LICENSE')" />
     <AndroidAsset Include="$(BaseIntermediateOutputPath)jay-easytier/NOTICE-*.txt" LogicalName="licenses/EasyTier-%(Filename)%(Extension)" />
+    <AndroidAsset Include="$(JayTouchAsmJar)" LogicalName="jay-touch-asm.jar" />
+    <AndroidAsset Include="../../third_party/android-touch-asm/LICENSE.txt" LogicalName="licenses/ASM-LICENSE.txt" />
     <AndroidAsset Include="$(IntermediateOutputPath)jay-runtime-probe.jar" LogicalName="jay-runtime-probe.jar" />
     <AndroidAsset Include="..\..\third_party\android-glfw\LICENSE.md" LogicalName="licenses/GLFW-LICENSE.md" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- The Android SDK otherwise discovers every .java file recursively. SDLActivity exists only in the optional modern runtime. -->
-    <AndroidJavaSource Remove="Sdl/JaySdlActivity.java" />
+    <AndroidJavaSource Remove="Sdl/JaySdlActivity.java;Java/nz/work/minecraft/jay/TouchPickAgent.java;Java/nz/work/minecraft/jay/PickTransformer.java" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(JaySdlRuntimeDir)' != ''">
@@ -73,9 +77,13 @@
       <_JayProbeClasses>$(IntermediateOutputPath)jay-runtime-probe-classes</_JayProbeClasses>
       <_JayBootstrapSource>$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/AndroidGameBootstrap.java</_JayBootstrapSource>
     </PropertyGroup>
-    <MakeDir Directories="$(_JayProbeClasses)" />
-    <Exec Command="&quot;$(_JavaSdkDirectory)/bin/javac&quot; --release 8 -encoding UTF-8 -d &quot;$(_JayProbeClasses)&quot; &quot;$(_JayBootstrapSource)&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/SdlMenuBootstrap.java&quot;" />
-    <Exec Command="&quot;$(_JavaSdkDirectory)/bin/jar&quot; --create --file &quot;$(IntermediateOutputPath)jay-runtime-probe.jar&quot; -C &quot;$(_JayProbeClasses)&quot; ." />
+    <MakeDir Directories="$(_JayProbeClasses);$(BaseIntermediateOutputPath)jay-asm" />
+    <DownloadFile Condition="!Exists('$(JayTouchAsmJar)')" SourceUrl="https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.9.1/asm-9.9.1.jar" DestinationFolder="$(BaseIntermediateOutputPath)jay-asm" />
+    <VerifyFileHash File="$(JayTouchAsmJar)" Hash="6F3828A215C920059A5EFA2FB55C233D6C54EC5CADCA99CE1B1BDD10077C7DDD" Algorithm="SHA256" />
+    <Exec Command="&quot;$(_JavaSdkDirectory)/bin/javac&quot; --release 8 -encoding UTF-8 -d &quot;$(_JayProbeClasses)&quot; &quot;$(_JayBootstrapSource)&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/TouchPick.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/SdlMenuBootstrap.java&quot;" />
+    <Exec Command="&quot;$(_JavaSdkDirectory)/bin/javac&quot; --release 8 -cp &quot;$(JayTouchAsmJar)$(JayClassPathSeparator)$(_JayProbeClasses)&quot; -d &quot;$(_JayProbeClasses)&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/TouchPickAgent.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/PickTransformer.java&quot;" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)jay-probe.mf" Lines="Premain-Class: nz.work.minecraft.jay.TouchPickAgent" Overwrite="true" />
+    <Exec Command="&quot;$(_JavaSdkDirectory)/bin/jar&quot; --create --manifest &quot;$(IntermediateOutputPath)jay-probe.mf&quot; --file &quot;$(IntermediateOutputPath)jay-runtime-probe.jar&quot; -C &quot;$(_JayProbeClasses)&quot; ." />
   </Target>
 
   <Target Name="RequireJayJvmHost" BeforeTargets="Build" Condition="'$(Configuration)' == 'Release'">

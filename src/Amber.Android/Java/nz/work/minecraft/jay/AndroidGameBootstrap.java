@@ -661,7 +661,11 @@ public final class AndroidGameBootstrap {
         return minecraftWindow.get(minecraft);
     }
 
-    private static Object screen(Object minecraft) throws ReflectiveOperationException {
+    static Object touchClient() throws ReflectiveOperationException {
+        return prepareInputBridge() ? minecraft() : null;
+    }
+
+    static Object screen(Object minecraft) throws ReflectiveOperationException {
         return guiScreen != null
             ? guiScreen.invoke(minecraftGui.get(minecraft))
             : minecraftScreen.get(minecraft);
@@ -681,6 +685,7 @@ public final class AndroidGameBootstrap {
     }
 
     public static boolean dispatchPointer(float normalizedX, float normalizedY, int clicks) {
+        if (clicks >= 101 && clicks <= 103) return TouchPick.dispatch(normalizedX, normalizedY, clicks);
         if (!prepareInputBridge()) return false;
         try {
             final Object minecraft = minecraft();

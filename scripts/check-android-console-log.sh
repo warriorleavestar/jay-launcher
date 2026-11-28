@@ -74,6 +74,7 @@ JAVA
 
 javac --release 8 -encoding UTF-8 -d "$work_dir/classes" \
   "$root_dir/src/Amber.Android/Java/nz/work/minecraft/jay/AndroidGameBootstrap.java" \
+  "$root_dir/src/Amber.Android/Java/nz/work/minecraft/jay/TouchPick.java" \
   "$root_dir/src/Amber.Android/Java/nz/work/minecraft/jay/SdlMenuBootstrap.java" \
   "$work_dir/ConsoleLogTest.java"
 java -cp "$work_dir/classes" nz.work.minecraft.jay.ConsoleLogTest
