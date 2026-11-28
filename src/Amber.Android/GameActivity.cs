@@ -1307,7 +1307,7 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
                 // Capture this before Release removes the pointer. Overlay controls (especially
                 // the keyboard button) must not be mistaken for taps on a Minecraft text field.
                 var syncTextInput = _router.TargetsGameSurface(releasedId);
-                var released = _router.Release(releasedId);
+                var released = _router.ReleaseAt(releasedId, releasedX, releasedY);
                 if (released && syncTextInput && !GameplayActive)
                     PostDelayed(() => SyncSoftKeyboardAfterTap(releasedX, releasedY, touchedTextInput), 140);
                 return released;
@@ -1333,8 +1333,21 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
     public override bool OnCapturedPointerEvent(MotionEvent? e) =>
         HandleHardwareMotion(e) || base.OnCapturedPointerEvent(e);
 
+    private bool _pointMining;
+    public bool BeginPointMining(double x, double y) =>
+        _pointMining = NativeJvmHost.DispatchJavaPointer(x, y, 102);
+    public void TapPoint(double x, double y) => NativeJvmHost.DispatchJavaPointer(x, y, 101);
+
+    private void EndPointMining(TouchControlAction action)
+    {
+        if (!_pointMining || action != TouchControlAction.PrimaryAction) return;
+        NativeJvmHost.DispatchJavaPointer(0, 0, 103);
+        _pointMining = false;
+    }
+
     public void SetAction(TouchControlAction action, bool pressed)
     {
+        if (!pressed) EndPointMining(action);
         if (action == TouchControlAction.Settings)
         {
             if (pressed)
@@ -1363,6 +1376,7 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
 
     public void CancelAction(TouchControlAction action)
     {
+        EndPointMining(action);
         if (action == TouchControlAction.Close)
             action = TouchControlAction.Menu;
         ApplyActionChange(_actionLatch.Set(action, TouchActionSource, pressed: false,

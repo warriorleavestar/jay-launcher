@@ -134,6 +134,10 @@ internal static class AndroidEmbeddedGame
             extraJvm.Add("-Dorg.lwjgl.opengl.libname=" + Path.Combine(nativeRoot, "libmobileglues.so"));
         }
         else extraJvm.Add("-Dorg.lwjgl.opengl.explicitInit=true");
+        var bootstrap = Path.Combine(cache, "jay-runtime-probe.jar");
+        await CopyAssetAsync(context, "jay-runtime-probe.jar", bootstrap, ct);
+        await CopyAssetAsync(context, "jay-touch-asm.jar", Path.Combine(cache, "jay-touch-asm.jar"), ct);
+        extraJvm.Add("-javaagent:" + bootstrap);
         var launcher = new GameLauncher(gameDirectory) { BaseRules = rules };
         var invocation = launcher.BuildEmbeddedInvocation(options with
         {
@@ -145,8 +149,6 @@ internal static class AndroidEmbeddedGame
             ExtraJvmArgs = [.. options.ExtraJvmArgs, .. extraJvm],
             LauncherName = "Jay Android",
         });
-        var bootstrap = Path.Combine(cache, "jay-runtime-probe.jar");
-        await CopyAssetAsync(context, "jay-runtime-probe.jar", bootstrap, ct);
         var vmOptions = invocation.VmOptions.Select(value =>
             value.StartsWith("-Djava.class.path=", StringComparison.Ordinal)
                 ? value + Path.PathSeparator + bootstrap
@@ -196,7 +198,7 @@ internal static class AndroidEmbeddedGame
             throw new InvalidOperationException($"Could not load libc++_shared.so: {dependencyError}");
         var error = NativeJvmHost.LoadRuntime(Path.Combine(game.RuntimeRoot, "lib", "server", "libjvm.so"));
         if (error is not null) throw new InvalidOperationException(error);
-        foreach (var library in new[] { "libjava.so", "libnet.so", "libnio.so" })
+        foreach (var library in new[] { "libjava.so", "libjli.so", "libnet.so", "libnio.so" })
         {
             var path = Path.Combine(game.RuntimeRoot, "lib", library);
             error = NativeJvmHost.Preload(path);

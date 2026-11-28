@@ -141,6 +141,7 @@ public final class SdlMenuBootstrap {
     }
 
     public static boolean dispatchPointer(float x, float y, int action) {
+        if (action >= 101 && action <= 103) return TouchPick.dispatch(x, y, action);
         try {
             if (menu == null) menu = new Menu();
             Menu input = menu;

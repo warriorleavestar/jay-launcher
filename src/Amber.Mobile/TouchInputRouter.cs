@@ -13,6 +13,8 @@ public interface ITouchInputSink
     void SetMovement(double x, double y);
     void AddLook(double x, double y);
     void SetPointer(double x, double y, bool click);
+    bool BeginPointMining(double x, double y);
+    void TapPoint(double x, double y);
     void SplitInventoryStack(double x, double y, int count);
     /// <summary>Collect matching items into the carried stack using the game’s container rules.</summary>
     void CollectMatchingItems(double x, double y);
@@ -109,7 +111,7 @@ public sealed class TouchInputRouter
         }
         _pointers[pointerId] = new(control.Action, x, y);
         if (control.Action == TouchControlAction.Move)
-            Move(pointerId, x, y);
+            ApplyMovement(x, y);
         else if (!HasOtherActiveAction(control.Action, pointerId))
             _sink.SetAction(control.Action, true);
         return true;
@@ -144,7 +146,10 @@ public sealed class TouchInputRouter
         }
 
         if (!HasOtherActiveAction(TouchControlAction.PrimaryAction, pointerId))
+        {
+            if (UsesPointAim && !_sink.BeginPointMining(pointer.StartX, pointer.StartY)) return false;
             _sink.SetAction(TouchControlAction.PrimaryAction, true);
+        }
         _pointers[pointerId] = pointer with
         {
             ClickOnRelease = false,
@@ -166,17 +171,14 @@ public sealed class TouchInputRouter
     public bool Move(int pointerId, double x, double y)
     {
         if (!_pointers.TryGetValue(pointerId, out var pointer)) return false;
-        // Android sends all pointers for each ACTION_MOVE. A stationary menu finger must
-        // not move the game's single mouse cursor back after a different finger dragged it.
-        if (pointer.MenuInteraction && pointer.X == x && pointer.Y == y) return true;
+        // ACTION_MOVE reports every finger. Only a finger that changed position should
+        // steer the joystick, move the menu cursor, or emit a relative camera delta.
+        if (pointer.X == x && pointer.Y == y) return true;
 
         if (pointer.Action == TouchControlAction.Move)
         {
-            var vector = Profile.MovementVector(x, y);
             _pointers[pointerId] = pointer with { X = x, Y = y };
-            Movement = vector;
-            _sink.SetMovement(vector.X, vector.Y);
-            SetAutoSprint(Profile.ForcedSprint && vector.Y <= -0.88);
+            ApplyMovement(x, y);
         }
         else if (pointer.Action is null)
         {
@@ -295,6 +297,14 @@ public sealed class TouchInputRouter
         return true;
     }
 
+    public bool ReleaseAt(int pointerId, double x, double y)
+    {
+        // UP can carry a newer position than the last MOVE, including on a quick drag
+        // with no intermediate event. Resolve the final slot or camera delta before release.
+        if (TargetsGameSurface(pointerId)) Move(pointerId, x, y);
+        return Release(pointerId);
+    }
+
     public bool Release(int pointerId, bool cancelled = false)
     {
         if (!_pointers.Remove(pointerId, out var pointer)) return false;
@@ -336,6 +346,7 @@ public sealed class TouchInputRouter
             else if (!cancelled && pointer.ClickOnRelease && !pointer.HasDragged)
             {
                 if (pointer.MenuInteraction) CompleteMenuTap(pointer.X, pointer.Y);
+                else if (UsesPointAim) _sink.TapPoint(pointer.X, pointer.Y);
                 else _sink.SetPointer(pointer.X, pointer.Y, true);
             }
         }
@@ -430,8 +441,17 @@ public sealed class TouchInputRouter
             : null;
     }
 
+    private bool UsesPointAim => Profile.Mode is TouchControlMode.DPadAndTap or TouchControlMode.JoystickAndTap;
+
     private void AddLook(double x, double y) =>
         _sink.AddLook(x * Profile.LookSensitivity, y * Profile.LookSensitivity);
+
+    private void ApplyMovement(double x, double y)
+    {
+        Movement = Profile.MovementVector(x, y);
+        _sink.SetMovement(Movement.X, Movement.Y);
+        SetAutoSprint(Profile.ForcedSprint && Movement.Y <= -0.88);
+    }
 
     private void RestoreRemainingMovement(bool cancelAction = false)
     {

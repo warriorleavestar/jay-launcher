@@ -851,6 +851,28 @@ public sealed class MobilePortTests
     }
 
     [Fact]
+    public void StationaryFingersInAMovePacketDoNotStealMovementOrEmitLook()
+    {
+        var sink = new RecordingTouchSink();
+        var profile = new TouchControlProfile { Mode = TouchControlMode.JoystickAndTap };
+        var router = new TouchInputRouter(sink, profile);
+        var stick = profile.Controls.Single(c => c.Action == TouchControlAction.Move);
+        var offset = stick.Radius * 0.8 / profile.ViewportAspectRatio;
+        router.Press(1, stick.CenterX - offset, stick.CenterY);
+        router.Press(2, stick.CenterX + offset, stick.CenterY);
+        router.Press(3, 0.6, 0.4);
+        router.Move(3, 0.65, 0.4);
+        var look = sink.LastLook;
+
+        router.Move(1, stick.CenterX - offset, stick.CenterY);
+        router.Move(3, 0.65, 0.4);
+
+        Assert.Equal(0.8, sink.LastMovement.X, 6);
+        Assert.True(look.X > 0);
+        Assert.Equal(look, sink.LastLook);
+    }
+
+    [Fact]
     public void TouchInputRouterAutoSprintsWhenTheJoystickIsPushedFullyForward()
     {
         var sink = new RecordingTouchSink();
@@ -1276,6 +1298,54 @@ public sealed class MobilePortTests
             Assert.Equal([(0.4, 0.4, 5)], sink.InventorySplits);
             Assert.Contains((0.4, 0.6, true), sink.Pointers);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InventoryDragUsesTheSlotUnderTheLiftedFinger(bool intermediateMove)
+    {
+        var sink = new RecordingTouchSink();
+        var router = new TouchInputRouter(sink, inventoryStackCount: (_, y) => y < 0.5 ? 5 : 0);
+        router.Press(1, 0.4, 0.4, controlsEnabled: false);
+        if (intermediateMove) router.Move(1, 0.4, 0.55);
+        router.ReleaseAt(1, 0.4, 0.65);
+
+        Assert.Equal([(0.4, 0.4, 5)], sink.InventorySplits);
+        Assert.Equal([(0.4, 0.65, true)], sink.Pointers.Where(point => point.Click));
+    }
+
+    [Theory]
+    [InlineData(TouchControlMode.DPadAndTap, true)]
+    [InlineData(TouchControlMode.JoystickAndTap, true)]
+    [InlineData(TouchControlMode.JoystickAndCrosshair, false)]
+    [InlineData(TouchControlMode.ExternalKeyboardMouse, false)]
+    public void OnlyPointAimModesRouteWorldTapsAndMiningToTheTouchedPosition(
+        TouchControlMode mode, bool pointAim)
+    {
+        var sink = new RecordingTouchSink();
+        var router = new TouchInputRouter(sink, new TouchControlProfile { Mode = mode });
+        router.Press(1, 0.70, 0.45);
+        router.Release(1);
+        router.Press(2, 0.32, 0.54);
+        Assert.True(router.BeginLongPress(2));
+        router.Release(2);
+
+        Assert.Equal(pointAim ? (0.70, 0.45) : ((double, double)?)null, sink.WorldTap);
+        Assert.Equal(pointAim ? (0.32, 0.54) : ((double, double)?)null, sink.MiningTarget);
+        Assert.Equal((0d, 0d), sink.LastLook);
+    }
+
+    [Fact]
+    public void FastCameraSwipeDoesNotAttackOnFingerUp()
+    {
+        var sink = new RecordingTouchSink();
+        var router = new TouchInputRouter(sink);
+        router.Press(1, 0.6, 0.4);
+        router.ReleaseAt(1, 0.7, 0.4);
+
+        Assert.True(sink.LastLook.X > 0);
+        Assert.DoesNotContain(sink.Pointers, point => point.Click);
     }
 
     [Fact]
@@ -3045,6 +3115,17 @@ public sealed class MobilePortTests
 
         public void SetAction(TouchControlAction action, bool pressed) => Actions.Add((action, pressed));
         public void CancelAction(TouchControlAction action) => CanceledActions.Add(action);
+        public (double, double)? MiningTarget, WorldTap;
+        public bool BeginPointMining(double x, double y)
+        {
+            MiningTarget = (x, y);
+            return true;
+        }
+        public void TapPoint(double x, double y)
+        {
+            WorldTap = (x, y);
+            SetPointer(x, y, true);
+        }
         public void SetMovement(double x, double y) => LastMovement = (x, y);
         public void AddLook(double x, double y) => LastLook = (x, y);
         public void SetPointer(double x, double y, bool click)
