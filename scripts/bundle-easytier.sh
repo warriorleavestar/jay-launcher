@@ -24,17 +24,27 @@ pin() { jq -r --arg id "easytier-$platform" ".pins[] | select(.id == \$id) | .$1
 version="$(pin version)"
 tag="$(pin tag)"
 name="$(pin file)"
-url="$(jq -r --arg id "easytier-$platform" '.pins[] | select(.id == $id) | .urls[0] // empty' "$pins")"
+urls="$(jq -r --arg id "easytier-$platform" '.pins[] | select(.id == $id) | .urls[] // empty' "$pins")"
 source_url="$(pin source)"
 sha="$(pin sha256)"
 size="$(pin size)"
-if [[ -z "$version" || -z "$tag" || -z "$name" || -z "$url" || -z "$source_url" || -z "$sha" || -z "$size" ]]; then
+if [[ -z "$version" || -z "$tag" || -z "$name" || -z "$urls" || -z "$source_url" || -z "$sha" || -z "$size" ]]; then
     echo "could not read the easytier-$platform pin from $pins" >&2
     exit 1
 fi
 
 mkdir -p "$dest"
-curl -fL --retry 5 --retry-all-errors --connect-timeout 20 -o "$dest/$name.tmp" "$url"
+downloaded=false
+while IFS= read -r url; do
+    if curl -fL --retry 2 --connect-timeout 20 -o "$dest/$name.tmp" "$url"; then
+        downloaded=true
+        break
+    fi
+done <<< "$urls"
+if [[ "$downloaded" != true ]]; then
+    rm -f "$dest/$name.tmp"
+    exit 1
+fi
 
 actual_size="$(wc -c < "$dest/$name.tmp" | tr -d ' ')"
 if command -v sha256sum >/dev/null; then actual_sha="$(sha256sum "$dest/$name.tmp" | cut -d' ' -f1)"
