@@ -1336,6 +1336,32 @@ public sealed class MobilePortTests
         Assert.Equal((0d, 0d), sink.LastLook);
     }
 
+    [Theory]
+    [InlineData("up")]
+    [InlineData("cancel")]
+    [InlineData("drag")]
+    public void PointMiningFollowsTheRemainingHeldFinger(string end)
+    {
+        var sink = new RecordingTouchSink();
+        var router = new TouchInputRouter(sink,
+            new TouchControlProfile { Mode = TouchControlMode.DPadAndTap });
+        router.Press(1, 0.70, 0.45);
+        Assert.True(router.BeginLongPress(1));
+        router.Press(2, 0.32, 0.54);
+        Assert.True(router.BeginLongPress(2));
+        Assert.Equal((0.70, 0.45), sink.MiningTarget);
+
+        if (end == "up") router.Release(1);
+        else if (end == "cancel") router.Cancel(1);
+        else router.Move(1, 0.78, 0.45);
+        Assert.Equal((0.32, 0.54), sink.MiningTarget);
+        Assert.True(router.IsPressed(TouchControlAction.PrimaryAction));
+
+        router.Release(2);
+        Assert.False(router.IsPressed(TouchControlAction.PrimaryAction));
+        Assert.Null(sink.WorldTap);
+    }
+
     [Fact]
     public void FastCameraSwipeDoesNotAttackOnFingerUp()
     {

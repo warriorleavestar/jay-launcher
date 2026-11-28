@@ -35,6 +35,7 @@ public sealed class TouchInputRouter
     private readonly Func<double, double, int> _inventoryStackCount;
     private readonly Func<double, double, InventorySlotState> _inventorySlotState;
     private MenuTap? _lastMenuTap;
+    private int? _pointMiningOwner;
 
     public TouchInputRouter(ITouchInputSink sink, TouchControlProfile? profile = null,
         Func<double, double, int>? inventoryStackCount = null,
@@ -147,7 +148,11 @@ public sealed class TouchInputRouter
 
         if (!HasOtherActiveAction(TouchControlAction.PrimaryAction, pointerId))
         {
-            if (UsesPointAim && !_sink.BeginPointMining(pointer.StartX, pointer.StartY)) return false;
+            if (UsesPointAim)
+            {
+                if (!_sink.BeginPointMining(pointer.StartX, pointer.StartY)) return false;
+                _pointMiningOwner = pointerId;
+            }
             _sink.SetAction(TouchControlAction.PrimaryAction, true);
         }
         _pointers[pointerId] = pointer with
@@ -204,6 +209,7 @@ public sealed class TouchInputRouter
                 }
                 else if (!pointer.MenuInteraction && dragged)
                 {
+                    TransferPointMining(pointerId);
                     if (!HasOtherActiveAction(TouchControlAction.PrimaryAction, pointerId))
                         _sink.CancelAction(TouchControlAction.PrimaryAction);
                     AddLook(x - pointer.X, y - pointer.Y);
@@ -308,6 +314,7 @@ public sealed class TouchInputRouter
     public bool Release(int pointerId, bool cancelled = false)
     {
         if (!_pointers.Remove(pointerId, out var pointer)) return false;
+        TransferPointMining(pointerId);
         if (cancelled && pointer.MenuInteraction) _lastMenuTap = null;
         if (pointer.Action == TouchControlAction.Move)
         {
@@ -383,6 +390,7 @@ public sealed class TouchInputRouter
     public bool Cancel(int pointerId)
     {
         if (!_pointers.Remove(pointerId, out var pointer)) return false;
+        TransferPointMining(pointerId);
         if (pointer.Action == TouchControlAction.Move)
         {
             RestoreRemainingMovement(cancelAction: true);
@@ -399,6 +407,22 @@ public sealed class TouchInputRouter
                 _sink.CancelAction(pointer.Action.Value);
         }
         return true;
+    }
+
+    private void TransferPointMining(int endingPointerId)
+    {
+        if (_pointMiningOwner != endingPointerId) return;
+        _pointMiningOwner = null;
+        foreach (var (id, other) in _pointers)
+        {
+            if (id == endingPointerId || other.MenuInteraction ||
+                other.HeldAction != TouchControlAction.PrimaryAction) continue;
+            if (_sink.BeginPointMining(other.StartX, other.StartY))
+                _pointMiningOwner = id;
+            else
+                _sink.CancelAction(TouchControlAction.PrimaryAction);
+            return;
+        }
     }
 
     private bool HasActiveAction(TouchControlAction action) =>
