@@ -366,7 +366,8 @@ public sealed partial class MultiplayerViewModel : PageViewModel
         var checkAtStart = _relayCheck;
         try
         {
-            var found = await (ScanForTest ?? (() => Amber.Core.Multiplayer.LanGames.ListenAsync(TimeSpan.FromSeconds(3))))();
+            var local = App.MobileFindRunningWorld is { } findWorld ? await findWorld() : null;
+            List<LanGame> found = local is not null ? [local] : await (ScanForTest ?? (() => Amber.Core.Multiplayer.LanGames.ListenAsync(TimeSpan.FromSeconds(3))))();
             // A quiet but still reachable local world can miss the multicast window.
             // Only recheck entries present before the scan; game output may add a newer one meanwhile.
             if (IsIdle && relayAtStart is null)
@@ -387,7 +388,7 @@ public sealed partial class MultiplayerViewModel : PageViewModel
             foreach (var game in found)
             {
                 if (LanGames.Any(g => g.Game.Port == game.Port)) continue;
-                LanGames.Add(new LanGameItem(game, L.T("multiplayer.lan.broadcast_source")));
+                LanGames.Add(new LanGameItem(game, L.T(local is null ? "multiplayer.lan.broadcast_source" : "multiplayer.lan.amber_source")));
                 fresh.Add(game.Port);
             }
             if (_gameRelay is { } relay)
@@ -400,6 +401,11 @@ public sealed partial class MultiplayerViewModel : PageViewModel
             else SelectedLanGame ??= LanGames.FirstOrDefault(g => g.Game.Motd == previousSelection?.Game.Motd)
                 ?? LanGames.FirstOrDefault();
             if (IsIdle && LanGames.Count == 0) SetStatus(StatusMessage.Error("multiplayer.lan.not_found"));
+            else if (IsIdle && local is not null && SelectedLanGame?.Game.Port == local.Port)
+            {
+                SetStatus(StatusMessage.Success("multiplayer.lan.opened", local.Motd, local.Port));
+                OnLanOpenedWhileWaiting();
+            }
         }
         catch (SocketException e)
         {

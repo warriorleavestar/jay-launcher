@@ -47,6 +47,9 @@ public class MultiplayerTests
     [Theory]
     [InlineData("[12:00:01] [Server thread/INFO]: Started serving on 51234", 51234)]
     [InlineData("[Server thread/INFO]: Started serving on 51235", 51235)]
+    [InlineData("[22:10:43] [Render thread/INFO]: Published LAN server on port 36499", 36499)]
+    [InlineData("[22:10:43] [Render thread/INFO]: [System] [CHAT] Published LAN server on port 36499", null)]
+    [InlineData("[22:10:43] [Render thread/INFO]: Published LAN server on port 65536", null)]
     [InlineData("[CHAT] Local game hosted on port 25566", 25566)]
     [InlineData("[CHAT] 本地游戏已在端口 61000 上开启", 61000)]
     [InlineData("[Render thread/INFO]: Sound engine started", null)]
@@ -59,6 +62,17 @@ public class MultiplayerTests
     [InlineData("[12:00:01] [Render thread/INFO]: [CHAT] Steve:在端口 445", null)]
     [InlineData("[12:00:01] [Render thread/INFO]: [CHAT] <史蒂夫> 本地游戏已在端口 445 上开启", null)]
     public void PortFromLog(string line, int? port) => Assert.Equal(port, LanGames.PortFromLog(line));
+
+    [Fact]
+    public void RunningGameLogTracksOnlyTheLastOpenWorld()
+    {
+        const string first = "[22:10:43] [Render thread/INFO]: Published LAN server on port 36499\n";
+        const string stopped = "[22:11:00] [Server thread/INFO]: Stopping server\n";
+        const string second = "[22:12:43] [Render thread/INFO]: Published LAN server on port 40123\n";
+        Assert.Equal(36499, LanGames.LastPublishedPort(new StringReader(first)));
+        Assert.Null(LanGames.LastPublishedPort(new StringReader(first + stopped)));
+        Assert.Equal(40123, LanGames.LastPublishedPort(new StringReader(first + stopped + second)));
+    }
 
     [Fact]
     public void LanAnnouncement_FormatAndParse()

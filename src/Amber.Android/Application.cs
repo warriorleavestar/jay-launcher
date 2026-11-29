@@ -28,6 +28,15 @@ public sealed class Application : AvaloniaAndroidApplication<Amber.App.App>
         var settings = AppSettings.Load();
         L.SetLanguage(settings.Language);
         Amber.App.App.MobileGameDirectory = Path.Combine(files, "minecraft");
+        var activeGame = GetSharedPreferences("active-game", FileCreationMode.Private)!;
+        Amber.App.App.MobileFindRunningWorld = () =>
+        {
+            if (MainActivity.FindGameTask(this) is not null && activeGame.GetString("directory", null) is { } directory
+                && activeGame.GetString("instance", null) is { } instance)
+                return Amber.Core.Multiplayer.LanGames.FindRunningWorldAsync(directory,
+                    new DateTime(activeGame.GetLong("launch", 0), DateTimeKind.Utc), instance);
+            return Task.FromResult<Amber.Core.Multiplayer.LanGame?>(null);
+        };
         Amber.App.App.MobileLaunchRequested = async (options, progress, ct) =>
         {
             if (MainActivity.FindGameTask(this) is not null)
@@ -82,6 +91,9 @@ public sealed class Application : AvaloniaAndroidApplication<Amber.App.App>
                 intent.SetClassName(this, "nz.work.minecraft.jay.JaySdlActivity");
             intent.AddFlags(ActivityFlags.NewTask);
             GameLaunchProvider.Stage(intent, prepared);
+            // The launcher process can be recreated while the separate JVM task keeps playing.
+            activeGame.Edit()!.PutString("directory", prepared.WorkingDirectory)!.PutString("instance", versionId)!
+                .PutLong("launch", DateTime.UtcNow.Ticks)!.Apply();
             StartActivity(intent);
         };
         base.OnCreate();

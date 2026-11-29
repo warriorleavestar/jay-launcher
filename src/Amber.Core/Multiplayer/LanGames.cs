@@ -1,3 +1,4 @@
+using Amber.Core.Game;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -25,6 +26,9 @@ public static partial class LanGames
     /// </summary>
     public static int? PortFromLog(string line)
     {
+        var published = PublishedPort().Match(line);
+        if (published.Success && int.TryParse(published.Groups[1].Value, out var current) && current is > 0 and < 65536)
+            return current;
         var message = LogPrefix().Replace(line, "", 1);
         var m = PortPattern().Match(message);
         return m.Success && int.TryParse(m.Groups[1].Value, out var port) && port is > 0 and < 65536 ? port : null;
@@ -36,6 +40,45 @@ public static partial class LanGames
 
     [GeneratedRegex(@"^(?:Started serving on|Local game hosted on port|(?:本地游戏已|本地遊戲已)?在端口)\s*(\d{2,5})\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex PortPattern();
+
+    // Newer clients log this on the render thread, regardless of the game language.
+    [GeneratedRegex(@"^(?:\[\d{2}:\d{2}:\d{2}\] )?\[(?:Render|Server) thread/INFO\]: Published LAN server on port ([0-9]{1,5})\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex PublishedPort();
+
+    internal static int? LastPublishedPort(TextReader log)
+    {
+        int? port = null;
+        while (log.ReadLine() is { } line)
+        {
+            if (line.EndsWith("[Server thread/INFO]: Stopping server", StringComparison.Ordinal)
+                && LogPrefix().Replace(line, "", 1) == "Stopping server")
+                port = null;
+            else if (line.Contains("port", StringComparison.OrdinalIgnoreCase) || line.Contains("端口", StringComparison.Ordinal)
+                || line.Contains("Started serving on", StringComparison.Ordinal))
+                port = PortFromLog(line) ?? port;
+        }
+        return port;
+    }
+
+    public static async Task<LanGame?> FindRunningWorldAsync(string workingDirectory, DateTime launchedUtc, string instance)
+    {
+        var path = Path.Combine(workingDirectory, "logs", "latest.log");
+        int? port;
+        try
+        {
+            port = await Task.Run(() =>
+            {
+                if (File.GetLastWriteTimeUtc(path) < launchedUtc) return null;
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(file);
+                return LastPublishedPort(reader);
+            }).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        if (port is not { } candidate) return null;
+        var status = await ServerList.PingAsync("127.0.0.1:" + candidate, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        return status.Online ? new LanGame(string.IsNullOrWhiteSpace(status.Motd) ? instance : status.Motd, candidate) : null;
+    }
 
     public static LanGame? Parse(string message)
     {

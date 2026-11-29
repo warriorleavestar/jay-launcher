@@ -17,6 +17,9 @@ public sealed class App : Application
     /// <summary>Set by the native mobile host so the full launcher uses the same game directory as the embedded runtime.</summary>
     public static string? MobileGameDirectory { get; set; }
 
+    /// <summary>Looks up the world served by the active native game task, including when multicast is blocked.</summary>
+    public static Func<Task<Amber.Core.Multiplayer.LanGame?>>? MobileFindRunningWorld { get; set; }
+
     /// <summary>Starts the selected desktop-style instance in the native mobile game activity.</summary>
     public static Func<Amber.Core.Launch.LaunchOptions, IProgress<MobileLaunchProgress>?, CancellationToken, Task>? MobileLaunchRequested { get; set; }
 
