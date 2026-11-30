@@ -150,7 +150,10 @@ public static class EasyTierRelease
     {
         var official = ("GitHub", asset.Url);
         var mirrors = Mirrors.Select(m => (m.Name, m.Prefix + asset.Url)).ToList();
-        return mirrorsFirst ? [.. mirrors, official] : [official, .. mirrors];
+        var backups = Pins.Get("easytier-" + asset.Platform).Urls
+            .Where(url => url != official.Url)
+            .Select(url => ("Jay GitHub", url));
+        return mirrorsFirst ? [.. mirrors, .. backups, official] : [official, .. backups, .. mirrors];
     }
 
     private static Asset ForCurrentPlatform()

@@ -475,8 +475,10 @@ public sealed class EasyTierInstallTests : IDisposable
         var mirrored = EasyTierRelease.Sources(asset, true);
         Assert.Equal("GitHub", official[0].Name);
         Assert.Equal("GitHub", mirrored[^1].Name);
-        Assert.All(mirrored, s => Assert.EndsWith(asset.Url, s.Url));
-        Assert.Equal(EasyTierRelease.Mirrors.Count + 1, mirrored.Count);
+        Assert.Equal(official.Select(s => s.Url).Order(), mirrored.Select(s => s.Url).Order());
+        foreach (var source in Amber.Core.Pins.Get("easytier-" + asset.Platform).Urls)
+            Assert.Contains(official, item => item.Url == source);
+        Assert.All(EasyTierRelease.Mirrors, mirror => Assert.Contains(mirrored, s => s.Url == mirror.Prefix + asset.Url));
     }
 
     [Fact]
