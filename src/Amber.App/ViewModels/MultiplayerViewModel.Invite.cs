@@ -636,6 +636,7 @@ public sealed partial class MultiplayerViewModel
         SetStatus(StatusMessage.Info(peers.Count > 0 ? "multiplayer.invite.connecting_relay" : "multiplayer.invite.entering_lobby"));
         try
         {
+            peers = await RelayNodes.RoomEndpointsAsync(peers, cts.Token);
             var me = Identity.KeyPair;
             var name = ChatName;
             var device = Device;
@@ -700,7 +701,7 @@ public sealed partial class MultiplayerViewModel
                 await CompleteDirectJoinAsync(guestDirect, credentials.ToRoom(), outcome);
                 return;
             }
-            if (StartJoin(credentials.ToRoom()))
+            if (StartJoin(credentials.ToRoom(), peers))
             {
                 HostFingerprint = outcome.HostFingerprint;
                 HostJayAccount = outcome.HostJayAccount;

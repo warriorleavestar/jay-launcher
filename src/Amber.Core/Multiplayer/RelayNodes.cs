@@ -27,12 +27,15 @@ public static class RelayNodes
     public static readonly string[] Official = [];
 
     /// <summary>
-    /// Public community EasyTier nodes, added only after they worked in a real test (the Hong Kong node used in the
-    /// two-machine test on 2026-11-08). Only this one node is built in today, and it can go away at any time: EasyTier
-    /// connects to every node in the list at once, so more nodes here (or an <see cref="Official"/> one) would remove this
-    /// single point of failure. Users can turn built-in nodes off and add their own.
+    /// Community EasyTier relays shared by both room and invitation networks. Verify a data round trip
+    /// with direct connections and hole punching disabled before adding a relay.
     /// </summary>
-    public static readonly string[] Community = ["tcp://et-hk.clickor.click:11010"];
+    public static readonly string[] Community =
+    [
+        "tcp://225284.xyz:11010",
+        "tcp://easytier.weiai.org.cn:11010",
+        "tcp://et-hk.clickor.click:11010",
+    ];
 
     /// <summary>内置节点：自己的在前，社区的在后。</summary>
     public static IReadOnlyList<string> BuiltIn { get; } = [.. Official, .. Community];
@@ -47,6 +50,15 @@ public static class RelayNodes
         if (useBuiltIn) list.AddRange(BuiltIn.Where(b => !list.Contains(b)));
         return list;
     }
+    /// <summary>The Android binary cannot always use the device's DNS. Resolve public TCP relays through
+    /// Android for this room, keeping the configured names for the next room and as a fallback on failure.</summary>
+    public static async Task<IReadOnlyList<string>> RoomEndpointsAsync(IReadOnlyList<string> peers, CancellationToken ct = default)
+    {
+        if (!OperatingSystem.IsAndroid()) return peers;
+        return await Task.WhenAll(peers.Select(async peer =>
+            await Public.VolunteerNodes.PinAsync(peer, ct).ConfigureAwait(false) ?? peer)).ConfigureAwait(false);
+    }
+
     // The transports Jay's EasyTier build can connect over. It is built without websocket support,
     // so ws:// and wss:// relays are not accepted: they could never connect.
     private static readonly string[] Schemes = ["tcp", "udp", "quic", "wg"];
