@@ -116,14 +116,24 @@ public sealed class AccountService(HttpClient http, AccountStore store, string d
         request.Headers.Authorization = new("Bearer", account.AccessToken);
         using var response = await http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
-        var profile = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
-        var active = (profile?["skins"] as JsonArray)?.FirstOrDefault(s => s?["state"]?.GetValue<string>() == "ACTIVE");
+        var active = ActiveSkin(await response.Content.ReadAsStringAsync(ct));
+        if (active is null)
+        {
+            using var lookup = new HttpRequestMessage(HttpMethod.Get, "https://api.minecraftservices.com/minecraft/profile");
+            lookup.Headers.Authorization = new("Bearer", account.AccessToken);
+            using var current = await http.SendAsync(lookup, ct);
+            current.EnsureSuccessStatusCode();
+            active = ActiveSkin(await current.Content.ReadAsStringAsync(ct));
+        }
         if (active?["url"]?.GetValue<string>() is not { Length: > 0 } url)
             throw new InvalidDataException(L.T("accounts.skin.unconfirmed"));
         account.SkinUrl = url;
         account.SlimSkin = string.Equals(active["variant"]?.GetValue<string>(), "SLIM", StringComparison.OrdinalIgnoreCase);
         Store.Save();
     }
+
+    private static JsonNode? ActiveSkin(string body) => string.IsNullOrWhiteSpace(body) ? null
+        : (JsonNode.Parse(body)?["skins"] as JsonArray)?.FirstOrDefault(s => s?["state"]?.GetValue<string>() == "ACTIVE");
 
     private string? LocalSkinFile(Account account)
     {

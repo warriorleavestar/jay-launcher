@@ -116,14 +116,17 @@ public class AuthTests
     private static byte[] TestSkin() => Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAmElEQVR4nO3QMREAIBDAsFeHIUzgGmRkoEP2XmefdX82OkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAO0B9wgCHViRiFsAAAAASUVORK5CYII=");
 
     [Theory]
-    [InlineData(false, "classic")]
-    [InlineData(true, "slim")]
-    public async Task UploadingSkinUsesTheChosenModelAndPersistsTheConfirmedProfile(bool slim, string variant)
+    [InlineData(false, "classic", false)]
+    [InlineData(true, "slim", false)]
+    [InlineData(true, "slim", true)]
+    public async Task UploadingSkinUsesTheChosenModelAndPersistsTheConfirmedProfile(bool slim, string variant, bool emptyResponse)
     {
         const string endpoint = "https://api.minecraftservices.com/minecraft/profile/skins";
         const string texture = "https://textures.minecraft.net/texture/test";
         var profile = $$"""{"skins":[{"state":"ACTIVE","url":"{{texture}}","variant":"{{variant}}"}]}""";
-        var fake = new FakeHttp().On(endpoint, profile);
+        var fake = emptyResponse
+            ? new FakeHttp().On(endpoint, "", HttpStatusCode.NoContent).On("https://api.minecraftservices.com/minecraft/profile", profile)
+            : new FakeHttp().On(endpoint, profile);
         using var http = new HttpClient(fake);
         var folder = Directory.CreateTempSubdirectory();
         try
@@ -135,7 +138,7 @@ public class AuthTests
             var service = new AccountService(http, store, folder.FullName, () => null);
             var png = TestSkin();
             await service.ImportSkinAsync(account, png, slim);
-            var request = Assert.Single(fake.Requests);
+            var request = fake.Requests.First();
             Assert.Equal(endpoint, request.Url);
             Assert.Contains("image/png", request.Body);
             Assert.Contains(variant, request.Body);
@@ -143,7 +146,7 @@ public class AuthTests
             Assert.Equal(texture, store.Selected!.SkinUrl);
             Assert.Equal(slim, store.Selected.SlimSkin);
             await Assert.ThrowsAsync<InvalidDataException>(() => service.ImportSkinAsync(account, [1, 2, 3], slim));
-            Assert.Single(fake.Requests);
+            Assert.Equal(emptyResponse ? 2 : 1, fake.Requests.Count);
         }
         finally { folder.Delete(true); }
     }
