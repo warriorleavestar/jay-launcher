@@ -53,9 +53,8 @@ public static partial class LanGames
             if (line.EndsWith("[Server thread/INFO]: Stopping server", StringComparison.Ordinal)
                 && LogPrefix().Replace(line, "", 1) == "Stopping server")
                 port = null;
-            else if (line.Contains("port", StringComparison.OrdinalIgnoreCase) || line.Contains("端口", StringComparison.Ordinal)
-                || line.Contains("Started serving on", StringComparison.Ordinal))
-                port = PortFromLog(line) ?? port;
+            else if (PortFromLog(line) is { } published)
+                port = published;
         }
         return port;
     }
