@@ -36,7 +36,7 @@ public sealed class MainActivity : AvaloniaMainActivity
         if (Intent?.GetBooleanExtra(GameActivity.TouchSettingsSelfTestExtra, false) == true)
         {
             // Exercise the resource from the installed, linked APK in the emulator smoke test.
-            using var agent = typeof(Amber.Core.Launch.GameLauncher).Assembly.GetManifestResourceStream("Amber.Core.room-skin.jar");
+            using var agent = typeof(Amber.Core.Launch.GameLauncher).Assembly.GetManifestResourceStream("Amber.Core.RoomSkinAgent");
             if (agent is null || !HasRoomSkinClass(agent))
             {
                 global::Android.Util.Log.Error("JayPackageCheck", "Missing room skin agent");

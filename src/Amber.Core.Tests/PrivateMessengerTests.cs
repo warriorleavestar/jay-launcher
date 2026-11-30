@@ -153,7 +153,7 @@ public sealed class PrivateMessengerTests : IDisposable
     [Fact]
     public void RoomSkinAgentIsIncludedInTheLauncherCore()
     {
-        using var stream = typeof(PrivateMessenger).Assembly.GetManifestResourceStream("Amber.Core.room-skin.jar");
+        using var stream = typeof(PrivateMessenger).Assembly.GetManifestResourceStream("Amber.Core.RoomSkinAgent");
         Assert.NotNull(stream);
         using var archive = new System.IO.Compression.ZipArchive(stream);
         Assert.NotNull(archive.GetEntry("jay/skin/RoomSkinAgent.class"));

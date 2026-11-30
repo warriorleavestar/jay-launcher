@@ -16,7 +16,7 @@ public sealed class RoomSkins
         var jar = Path.Combine(_root.Value, "room-skin.jar");
         if (!File.Exists(jar))
         {
-            using var input = typeof(GameLauncher).Assembly.GetManifestResourceStream("Amber.Core.room-skin.jar")!;
+            using var input = typeof(GameLauncher).Assembly.GetManifestResourceStream("Amber.Core.RoomSkinAgent")!;
             using var output = File.Create(jar);
             input.CopyTo(output);
         }

@@ -123,9 +123,9 @@
     <RoomSkinOutput>$(MSBuildProjectExtensionsPath)room-skin/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)</RoomSkinOutput>
   </PropertyGroup>
 
-  <!-- Project-reference and publish builds discover resource items before BeforeBuild can append them. -->
+  <!-- Android strips embedded resources named *.jar. The game JVM reads this payload as a JAR after extraction. -->
   <ItemGroup>
-    <EmbeddedResource Include="$(RoomSkinOutput)/jay-room-skin.jar" LogicalName="Amber.Core.room-skin.jar" WithCulture="false" />
+    <EmbeddedResource Include="$(RoomSkinOutput)/jay-room-skin.jar" LogicalName="Amber.Core.RoomSkinAgent" WithCulture="false" />
   </ItemGroup>
   <Target Name="BuildRoomSkin" BeforeTargets="PrepareForBuild;PrepareResources"
           Inputs="$(RoomSkinSource)/RoomSkinAgent.java;$(RoomSkinSource)/MANIFEST.MF"
