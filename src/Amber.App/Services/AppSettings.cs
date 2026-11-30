@@ -7,6 +7,7 @@ namespace Amber.App.Services;
 /// <summary>启动器设置，保存在系统应用数据目录的 Amber/settings.json。</summary>
 public sealed class AppSettings
 {
+    public bool RoomSkinsEnabled { get; set; }
     public string GameDirectory { get; set; } = Amber.Core.Game.GameDirectory.DefaultRoot();
 
     /// <summary>auto / official / mirror</summary>

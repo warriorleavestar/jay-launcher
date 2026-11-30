@@ -400,6 +400,9 @@ public sealed partial class PrivateMessenger : IAsyncDisposable
                     if (wanted is not null) await AcceptAsync(id);
                     else FileOffered?.Invoke(offer);
                     break;
+                case "skin?" or "skin" when id is { Length: 16 }:
+                    await HandleSkinAsync(frame, type, id, body);
+                    break;
                 case "mods?" or "mods" or "modsoff" or "modfile?" or "modfileno":
                     await HandleModsAsync(frame, type, body);
                     break;

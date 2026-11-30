@@ -99,6 +99,10 @@ public sealed partial class MultiplayerViewModel
         var messenger = new PrivateMessenger(chat, Identity.KeyPair, fp => chat.Roster.FirstOrDefault(r => r.Fingerprint == fp)?.PublicKey, DownloadsDir);
         // 公共网络的配置可以关掉传文件或限大小（按现在连着的网络算）。
         messenger.AllowsFile = size => NetworkPolicy.AllowsFile(size);
+        if (_service.Settings.RoomSkinsEnabled && _service.Accounts.Store.Selected is { } selected
+            && _service.Accounts.LocalSkinFile(selected) is { } skinPath && RoomSkins.Decode(skinPath) is { } pixels)
+            messenger.RoomSkinProvider = () => _service.Settings.RoomSkinsEnabled && _service.Accounts.Store.Selected?.Id == selected.Id
+                ? (selected.Name, pixels) : null;
         _messenger = messenger;
         _messengerChat = chat;
         chat.RosterChanged += roster => Dispatcher.UIThread.Post(() => OnRoster(chat, roster));
@@ -137,6 +141,8 @@ public sealed partial class MultiplayerViewModel
     private void StopPrivate(bool keepPeers = false)
     {
         var messenger = _messenger;
+        _roomSkinPeers.Clear();
+        _service.RoomSkins.Clear();
         _messenger = null;
         _messengerChat = null;
         if (!keepPeers)
@@ -150,6 +156,43 @@ public sealed partial class MultiplayerViewModel
         if (messenger is not null) _ = messenger.DisposeAsync().AsTask();
     }
 
+    private readonly Dictionary<string, string> _roomSkinPeers = [];
+
+    private void RefreshRoomSkins(IReadOnlyList<RosterEntry> roster)
+    {
+        if (!_service.Settings.RoomSkinsEnabled || _messenger is not { } messenger || _sessionCts is null) return;
+        foreach (var (fp, name) in _roomSkinPeers.ToArray())
+        {
+            if (roster.Any(r => r.Fingerprint == fp && r.Name == name)) continue;
+            _service.RoomSkins.Remove(name);
+            _roomSkinPeers.Remove(fp);
+        }
+        foreach (var peer in roster)
+        {
+            if (peer.Fingerprint == Identity.Fingerprint || !_roomSkinPeers.TryAdd(peer.Fingerprint, peer.Name)) continue;
+            _ = ReadRoomSkinAsync(messenger, peer, _sessionCts.Token);
+        }
+    }
+
+    private async Task ReadRoomSkinAsync(PrivateMessenger messenger, RosterEntry peer, CancellationToken ct)
+    {
+        try
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var pixels = await messenger.RequestRoomSkinAsync(peer, ct);
+                if (_messenger != messenger || !_service.Settings.RoomSkinsEnabled || !_roomSkinPeers.ContainsKey(peer.Fingerprint)) return;
+                if (pixels != null)
+                {
+                    _service.RoomSkins.Put(peer.Name, pixels);
+                    return;
+                }
+                if (i == 0) await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException or UnauthorizedAccessException or ObjectDisposedException or System.Net.Sockets.SocketException) { }
+    }
+
     private void OnRoster(ChatClient chat, IReadOnlyList<RosterEntry> roster)
     {
         if (_messengerChat != chat) return;
@@ -159,6 +202,7 @@ public sealed partial class MultiplayerViewModel
         foreach (var entry in roster.Where(r => r.Fingerprint != me)) OnlinePeers.Add(new OnlinePeerItem(entry));
         SelectedPeer = OnlinePeers.FirstOrDefault(p => p.Entry.Fingerprint == selected);
         OnPropertyChanged(nameof(HasOnlinePeers));
+        RefreshRoomSkins(roster);
         MaybeCheckMods();
     }
 

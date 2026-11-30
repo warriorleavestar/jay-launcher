@@ -102,6 +102,7 @@
                    IsVisible="{Binding Current.CanUploadSkin, FallbackValue=False}">
           <TextBlock IsVisible="{Binding Current.IsOffline, FallbackValue=False}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{l:T accounts.skin.local}" ToolTip.Tip="{l:T accounts.skin.local_hint}" />
           <CheckBox IsVisible="{Binding Current.IsMicrosoft, FallbackValue=False}" x:Name="SlimSkin" Content="{l:T accounts.skin.slim}" />
+          <CheckBox IsChecked="{Binding RoomSkinsEnabled, Mode=TwoWay}" Content="{l:T accounts.skin.room}" />
           <Button x:Name="ImportSkin" Click="ImportSkin_Click">
             <Panel>
               <TextBlock IsVisible="{Binding Current.IsOffline, FallbackValue=False}" Text="{l:T accounts.skin.import}" />

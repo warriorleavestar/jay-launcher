@@ -151,6 +151,25 @@ public sealed class PrivateMessengerTests : IDisposable
     }
 
     [Fact]
+    public async Task BothRoomMembersReceiveTheOtherPlayersSkin()
+    {
+        var (alice, bob) = Pair();
+        await using var aliceSession = alice;
+        await using var bobSession = bob;
+        var alicePixels = RandomNumberGenerator.GetBytes(PrivateMessenger.SkinBytes);
+        var bobPixels = RandomNumberGenerator.GetBytes(PrivateMessenger.SkinBytes);
+        alice.RoomSkinProvider = () => ("Alice", alicePixels);
+        bob.RoomSkinProvider = () => ("Bob", bobPixels);
+
+        var received = await Task.WhenAll(
+            alice.RequestRoomSkinAsync(new RosterEntry(Fp(_bob), _bob.PublicKey, "Bob"), CancellationToken.None),
+            bob.RequestRoomSkinAsync(new RosterEntry(Fp(_alice), _alice.PublicKey, "Alice"), CancellationToken.None));
+
+        Assert.Equal(bobPixels, received[0]);
+        Assert.Equal(alicePixels, received[1]);
+    }
+
+    [Fact]
     public async Task TextMessageArrives()
     {
         var (alice, bob) = Pair();

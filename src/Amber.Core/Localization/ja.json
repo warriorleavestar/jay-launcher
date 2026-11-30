@@ -28,6 +28,7 @@
   "accounts.skin.local_hint": "同じデフォルトスキンのプレイヤーも、この端末では同じ見た目になることがあります。",
   "accounts.skin.offline_invalid": "オフラインスキンには 64×64 の PNG を選んでください。",
   "accounts.skin.pick": "{0} のスキンを選択",
+  "accounts.skin.room": "招待ルームでオフラインスキンを共有（26.x、次回起動時）",
   "accounts.skin.slim": "スリムな腕",
   "accounts.skin.tooltip": "現在のアカウントのスキン",
   "accounts.skin.unconfirmed": "Minecraft から有効なスキンの確認が返りませんでした。",

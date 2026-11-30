@@ -135,9 +135,9 @@ public sealed class AccountService(HttpClient http, AccountStore store, string d
     private static JsonNode? ActiveSkin(string body) => string.IsNullOrWhiteSpace(body) ? null
         : (JsonNode.Parse(body)?["skins"] as JsonArray)?.FirstOrDefault(s => s?["state"]?.GetValue<string>() == "ACTIVE");
 
-    private string? LocalSkinFile(Account account)
+    public string? LocalSkinFile(Account account)
     {
-        if (account.LocalSkinDigest is not { Length: 64 } hash || !hash.All(char.IsAsciiHexDigit)) return null;
+        if (account.Kind != AccountKind.Offline || account.LocalSkinDigest is not { Length: 64 } hash || !hash.All(char.IsAsciiHexDigit)) return null;
         var path = Path.Combine(dataDir, "skins", "local", hash + ".png");
         return File.Exists(path) ? path : null;
     }

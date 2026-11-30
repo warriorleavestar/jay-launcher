@@ -28,6 +28,7 @@
   "accounts.skin.local_hint": "Players who share your default texture can also appear in this skin on this device.",
   "accounts.skin.offline_invalid": "Choose a 64×64 PNG for your offline skin.",
   "accounts.skin.pick": "Select a skin for {0}",
+  "accounts.skin.room": "Share offline skins in invite rooms (26.x, next launch)",
   "accounts.skin.slim": "Slim arms",
   "accounts.skin.tooltip": "Current account's skin",
   "accounts.skin.unconfirmed": "Minecraft did not confirm the active skin.",

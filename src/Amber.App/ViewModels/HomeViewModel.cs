@@ -633,7 +633,7 @@ public sealed partial class HomeViewModel : PageViewModel
                     JoinServer = request.JoinServer ?? mobileSettings.JoinServer,
                     JoinWorld = request.JoinWorld
                 };
-                await mobileLaunch(mobileOptions,
+                await mobileLaunch(_service.WithRoomSkins(mobileContext, id, mobileOptions),
                     new Progress<Amber.App.MobileLaunchProgress>(value =>
                         mobileTask.Report(value.Fraction, value.Detail, value.Bytes, value.ActiveFiles)), mobileCts.Token);
                 mobileTask.Succeed();

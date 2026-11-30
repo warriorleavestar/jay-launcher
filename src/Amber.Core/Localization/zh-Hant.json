@@ -28,6 +28,7 @@
   "accounts.skin.local_hint": "在本機，使用同一張預設外觀的其他玩家也可能顯示此外觀。",
   "accounts.skin.offline_invalid": "離線外觀請選擇 64×64 的 PNG 檔。",
   "accounts.skin.pick": "為 {0} 選擇外觀",
+  "accounts.skin.room": "邀請碼房間互看離線外觀（26.x，下次啟動生效）",
   "accounts.skin.slim": "細手臂模型",
   "accounts.skin.tooltip": "目前帳號的外觀",
   "accounts.skin.unconfirmed": "Minecraft 未傳回已啟用的外觀。",

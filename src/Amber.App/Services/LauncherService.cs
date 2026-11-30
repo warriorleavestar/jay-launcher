@@ -21,6 +21,7 @@ public sealed class LauncherService : IDisposable
 
     /// <summary>For small requests (APIs, icons, config files). Has an overall timeout; don't use it for big downloads.</summary>
     public HttpClient Http => _http;
+    public RoomSkins RoomSkins { get; } = new();
     public AppSettings Settings { get; }
     public AccountService Accounts { get; }
     /// <summary>
@@ -483,8 +484,19 @@ public sealed class LauncherService : IDisposable
     public LaunchOptions BaseLaunchOptions(string id, string javaPath, GameSession session, IReadOnlyList<string> sessionJvmArgs) =>
         BaseLaunchOptions(Context, id, javaPath, session, sessionJvmArgs);
 
-    public LaunchOptions BaseLaunchOptions(GameContext ctx, string id, string javaPath, GameSession session, IReadOnlyList<string> sessionJvmArgs) =>
-        EffectiveSettings(ctx, id).ToLaunchOptions(ctx.Directory, id, javaPath, session, sessionJvmArgs) with { NoTrace = Settings.NoTrace, Sandbox = GameSandboxOptions };
+    public LaunchOptions BaseLaunchOptions(GameContext ctx, string id, string javaPath, GameSession session, IReadOnlyList<string> sessionJvmArgs)
+    {
+        var options = EffectiveSettings(ctx, id).ToLaunchOptions(ctx.Directory, id, javaPath, session, sessionJvmArgs) with { NoTrace = Settings.NoTrace, Sandbox = GameSandboxOptions };
+        return WithRoomSkins(ctx, id, options);
+    }
+
+    public LaunchOptions WithRoomSkins(GameContext ctx, string id, LaunchOptions options)
+    {
+        if (!Settings.RoomSkinsEnabled) return options;
+        var version = ctx.Directory.ResolveVersion(id);
+        var vanilla = version.Jar ?? version.Id;
+        return vanilla.StartsWith("26.", StringComparison.Ordinal) ? RoomSkins.Enable(options) : options;
+    }
 
     /// <summary>
     /// The game sandbox for every launch: on unless the player switched it off. Jay's data folders stay hidden; the

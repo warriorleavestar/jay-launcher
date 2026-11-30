@@ -118,6 +118,19 @@
     </ItemGroup>
   </Target>
 
+  <PropertyGroup>
+    <RoomSkinSource>$(MSBuildProjectDirectory)/../../tools/jay-room-skin</RoomSkinSource>
+  </PropertyGroup>
+  <Target Name="BuildRoomSkin" BeforeTargets="BeforeBuild" Inputs="$(RoomSkinSource)/RoomSkinAgent.java;$(RoomSkinSource)/MANIFEST.MF" Outputs="$(IntermediateOutputPath)jay-room-skin.jar">
+    <MakeDir Directories="$(IntermediateOutputPath)room-skin/META-INF" />
+    <Exec Command="&quot;$(JayJavac)&quot; --release 8 -encoding UTF-8 -d &quot;$(IntermediateOutputPath)room-skin&quot; &quot;$(RoomSkinSource)/RoomSkinAgent.java&quot;" />
+    <Copy SourceFiles="$(RoomSkinSource)/MANIFEST.MF" DestinationFolder="$(IntermediateOutputPath)room-skin/META-INF" />
+    <ZipDirectory SourceDirectory="$(IntermediateOutputPath)room-skin" DestinationFile="$(IntermediateOutputPath)jay-room-skin.jar" Overwrite="true" />
+  </Target>
+  <Target Name="EmbedRoomSkin" AfterTargets="BuildRoomSkin" BeforeTargets="BeforeBuild">
+    <ItemGroup><EmbeddedResource Include="$(IntermediateOutputPath)jay-room-skin.jar" LogicalName="Amber.Core.room-skin.jar" /></ItemGroup>
+  </Target>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Amber.Core.Tests" />
   </ItemGroup>

@@ -86,6 +86,19 @@ public sealed partial class AccountsViewModel : PageViewModel, ISnapshotDemo
     [ObservableProperty]
     public partial AccountItem? Current { get; set; }
 
+    public bool RoomSkinsEnabled
+    {
+        get => _service.Settings.RoomSkinsEnabled;
+        set
+        {
+            if (_service.Settings.RoomSkinsEnabled == value) return;
+            _service.Settings.RoomSkinsEnabled = value;
+            _service.Settings.Save();
+            _service.RoomSkins.Clear();
+            OnPropertyChanged();
+        }
+    }
+
     [ObservableProperty]
     public partial string OfflineName { get; set; } = "";
 

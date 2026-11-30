@@ -28,6 +28,7 @@
   "accounts.skin.local_hint": "在本机，使用同一张默认皮肤的其他玩家也可能显示这个外观。",
   "accounts.skin.offline_invalid": "离线皮肤请选择 64×64 的 PNG 文件。",
   "accounts.skin.pick": "为 {0} 选择皮肤",
+  "accounts.skin.room": "邀请码房间互看离线皮肤（26.x，下次启动生效）",
   "accounts.skin.slim": "细臂模型",
   "accounts.skin.tooltip": "当前账号的皮肤",
   "accounts.skin.unconfirmed": "Minecraft 未返回已启用的皮肤。",
