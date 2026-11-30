@@ -1,7 +1,5 @@
-using System.Runtime.InteropServices;
-using Avalonia;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
+using Amber.Core.Themes;
+using SkiaSharp;
 
 namespace Amber.App.Services;
 
@@ -10,25 +8,24 @@ public static class SkinRenderer
 {
     private readonly record struct Part(int X, int Y, int W, int H, int ToX, int ToY, bool Mirror = false);
 
-    public static (Bitmap Head, Bitmap Body)? Render(string skinPath, bool slim)
+    public static (PixelLayer[] Head, PixelLayer[] Body)? Render(string skinPath, bool slim)
     {
         try
         {
-            using var source = new Bitmap(skinPath);
-            var width = source.PixelSize.Width;
-            var height = source.PixelSize.Height;
-            if (width < 64 || width % 64 != 0 || (height != width && height != width / 2)) return null;
-
+            using var stream = File.OpenRead(skinPath);
+            using var codec = SKCodec.Create(stream);
+            if (codec is null) return null;
+            var width = codec.Info.Width;
+            var height = codec.Info.Height;
+            if (width < 64 || width > 1024 || width % 64 != 0 || (height != width && height != width / 2)) return null;
             var scale = width / 64;
-            var pixels = new byte[width * height * 4];
-            var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
-            try { source.CopyPixels(new PixelRect(0, 0, width, height), handle.AddrOfPinnedObject(), pixels.Length, width * 4); }
-            finally { handle.Free(); }
-            var swap = source.Format == PixelFormat.Rgba8888;
+            using var source = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+            if (codec.GetPixels(source.Info, source.GetPixels()) != SKCodecResult.Success) return null;
+            var pixels = source.GetPixelSpan();
 
             var legacy = height == width / 2;
             var armWidth = slim ? 3 : 4;
-            var head = Compose(pixels, width, scale, swap, 8, 8, 6,
+            var head = Compose(pixels, width, scale, 8, 8,
             [
                 new(8, 8, 8, 8, 0, 0),
                 new(40, 8, 8, 8, 0, 0),
@@ -55,7 +52,7 @@ public static class SkinRenderer
                     new(4, 52, 4, 12, 8, 20),
                 ]);
             }
-            return (head, Compose(pixels, width, scale, swap, 16, 32, 6, body));
+            return (head, Compose(pixels, width, scale, 16, 32, body));
         }
         catch (Exception e) when (e is IOException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
@@ -63,9 +60,9 @@ public static class SkinRenderer
         }
     }
 
-    private static WriteableBitmap Compose(byte[] source, int sourceWidth, int scale, bool swap, int w, int h, int zoom, IReadOnlyList<Part> parts)
+    private static PixelLayer[] Compose(ReadOnlySpan<byte> source, int sourceWidth, int scale, int w, int h, IReadOnlyList<Part> parts)
     {
-        var target = new byte[w * h * 4];
+        var target = new uint[w * h];
         foreach (var part in parts)
         {
             for (var y = 0; y < part.H; y++)
@@ -75,23 +72,23 @@ public static class SkinRenderer
                 var srcY = (part.Y + y) * scale;
                 var s = (srcY * sourceWidth + srcX) * 4;
                 if (source[s + 3] < 128) continue;
-                var d = ((part.ToY + y) * w + part.ToX + x) * 4;
-                target[d] = source[swap ? s + 2 : s];
-                target[d + 1] = source[s + 1];
-                target[d + 2] = source[swap ? s : s + 2];
-                target[d + 3] = 255;
+                target[(part.ToY + y) * w + part.ToX + x] = 0xff000000u
+                    | (uint)source[s] << 16 | (uint)source[s + 1] << 8 | source[s + 2];
             }
         }
 
-        var bitmap = new WriteableBitmap(new PixelSize(w * zoom, h * zoom), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
-        using var buffer = bitmap.Lock();
-        var row = new byte[w * zoom * 4];
-        for (var y = 0; y < h * zoom; y++)
-        {
-            for (var x = 0; x < w * zoom; x++)
-                Array.Copy(target, (y / zoom * w + x / zoom) * 4, row, x * 4, 4);
-            Marshal.Copy(row, 0, buffer.Address + y * buffer.RowBytes, row.Length);
-        }
-        return bitmap;
+        var layers = target.Select((color, i) => (color, i)).Where(p => p.color != 0).GroupBy(p => p.color)
+            .Select(g => new PixelLayer(g.Key, g.Select(p => new PixelBlock(p.i % w, p.i / w, 1, 1)).ToArray()));
+        return [new PixelLayer(0, [new PixelBlock(0, 0, w, h)]), .. layers];
+    }
+
+    internal static bool CanDecode(byte[] png)
+    {
+        using var data = new MemoryStream(png, false);
+        using var codec = SKCodec.Create(data);
+        if (codec is null || codec.EncodedFormat != SKEncodedImageFormat.Png || codec.Info.Width != 64
+            || codec.Info.Height is not (32 or 64)) return false;
+        using var image = new SKBitmap(new SKImageInfo(64, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        return codec.GetPixels(image.Info, image.GetPixels()) == SKCodecResult.Success;
     }
 }

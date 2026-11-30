@@ -5,7 +5,10 @@ using System.Text;
 namespace Amber.Core.Auth;
 
 /// <summary>启动游戏需要的身份信息。</summary>
-public sealed record GameSession(string PlayerName, Guid Uuid, string AccessToken, string UserType, string? Xuid = null, string ClientId = "");
+public sealed record GameSession(string PlayerName, Guid Uuid, string AccessToken, string UserType, string? Xuid = null, string ClientId = "")
+{
+    [System.Text.Json.Serialization.JsonIgnore] public string? LocalSkinFile { get; init; }
+}
 
 public static class OfflineAccount
 {

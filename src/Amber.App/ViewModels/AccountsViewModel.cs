@@ -4,7 +4,8 @@ using System.Diagnostics;
 using Amber.App.Services;
 using Amber.Core.Auth;
 using Amber.Core.Localization;
-using Avalonia.Media.Imaging;
+using Avalonia.Media;
+using Amber.App.Views;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -13,16 +14,19 @@ namespace Amber.App.ViewModels;
 public sealed partial class AccountItem(Account account) : LocalizedObservable
 {
     public Account Account { get; } = account;
+    public bool CanUploadSkin => Account.Kind is AccountKind.Offline or AccountKind.Microsoft;
+    public bool IsOffline => Account.Kind == AccountKind.Offline;
+    public bool IsMicrosoft => Account.Kind == AccountKind.Microsoft;
     public string Name => Account.Name;
     public string KindText => Account.KindText;
     public string Initial => Account.Name.Length > 0 ? Account.Name[..1].ToUpperInvariant() : "?";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNoAvatar))]
-    public partial Bitmap? Head { get; set; }
+    public partial IBrush? Head { get; set; }
 
     [ObservableProperty]
-    public partial Bitmap? Body { get; set; }
+    public partial IBrush? Body { get; set; }
 
     [ObservableProperty]
     public partial bool IsCurrent { get; set; }
@@ -222,9 +226,18 @@ public sealed partial class AccountsViewModel : PageViewModel, ISnapshotDemo
         if (path is null) return;
         if (await Task.Run(() => SkinRenderer.Render(path, item.Account.SlimSkin)) is { } rendered)
         {
-            item.Head = rendered.Head;
-            item.Body = rendered.Body;
+            item.Head = PixelBrush.Build(rendered.Head, 8, 8);
+            item.Body = PixelBrush.Build(rendered.Body, 16, 32);
         }
+    }
+
+    internal async Task UploadSkinAsync(AccountItem item, Stream png, bool slim)
+    {
+        var image = await AccountService.ReadSkinPngAsync(png, item.IsOffline, slim);
+        if (!SkinRenderer.CanDecode(image)) throw new InvalidDataException(L.T(item.IsOffline ? "accounts.skin.offline_invalid" : "accounts.skin.invalid"));
+        await _service.Accounts.ImportSkinAsync(item.Account, image, slim);
+        Changed();
+        SetStatus(StatusMessage.Success(item.IsOffline ? "accounts.skin.local_applied" : "accounts.skin.applied", item.Name));
     }
 
     private void Changed()

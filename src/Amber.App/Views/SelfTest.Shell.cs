@@ -352,6 +352,9 @@ internal sealed partial class SelfTest
         Check("“我”页有游戏账号、Jay 账户、好友码、设备、外观五块", Dispatcher.UIThread.Invoke(() => new Control[] { page.GameAccountsCard, page.JayCard, page.FriendCodeCard, page.DevicesCard, page.AppearanceCard }
             .All(c => c.IsVisible) && page.ThemeLayout.Regions.Keys.Order().SequenceEqual(new[] { "me.accounts", "me.add", "me.appearance", "me.code", "me.devices", "me.jay", "me.status", "me.title" })),
             string.Join(",", page.ThemeLayout.Regions.Keys.Order()));
+        Check("按所选账号显示 PNG 导入和正版模型选择", Dispatcher.UIThread.Invoke(() =>
+            page.ImportSkin.IsEffectivelyVisible == (Page<AccountsViewModel>().Current?.CanUploadSkin == true)
+            && page.SlimSkin.IsEffectivelyVisible == (Page<AccountsViewModel>().Current?.IsMicrosoft == true)));
         var code = Dispatcher.UIThread.Invoke(() => page.MyFriendCodeText.Text ?? "");
         Check("我的好友码写出来，和联机设置里的是同一个", code.StartsWith("JAYC1-", StringComparison.Ordinal) && code == mp.MyContactCode, code.Length > 12 ? code[..12] : code);
         Check("好友码里没有 IP 地址", !System.Text.RegularExpressions.Regex.IsMatch(code, @"\d{1,3}(\.\d{1,3}){3}"));

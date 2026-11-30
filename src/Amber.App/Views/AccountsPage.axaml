@@ -59,12 +59,11 @@
     <StackPanel Spacing="14">
     <Border svc:ThemeRegion.Name="me.accounts" x:Name="GameAccountsCard" Classes="card" Padding="8" Margin="0">
       <!-- 皮肤预览放在列表左边一块固定大小的区域里，不再挤在下面留一大块空白；页面窄时收起，给列表让位置 -->
-      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,*">
+      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,*,Auto">
         <TextBlock Classes="h2" Text="{l:T me.accounts.title}" Grid.ColumnSpan="2" Margin="8,4,8,6" />
         <Panel x:Name="SkinPreviewHost" Grid.Row="1">
           <Border Width="104" Margin="4,4,10,4" VerticalAlignment="Top" IsVisible="{Binding Current.Body, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <Image Source="{Binding Current.Body}" Width="96" Height="192" Stretch="Uniform"
-                   RenderOptions.BitmapInterpolationMode="None" ToolTip.Tip="{l:T accounts.skin.tooltip}" />
+            <Border Background="{Binding Current.Body}" Width="96" Height="192" ToolTip.Tip="{l:T accounts.skin.tooltip}" />
           </Border>
         </Panel>
         <ListBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Accounts}" Background="Transparent">
@@ -75,7 +74,7 @@
                   <Panel>
                     <TextBlock Text="{Binding Initial}" IsVisible="{Binding HasNoAvatar}" Foreground="{DynamicResource OnAccent}" FontWeight="Bold" FontSize="18"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    <Image Source="{Binding Head}" RenderOptions.BitmapInterpolationMode="None" />
+                    <Border Background="{Binding Head}" />
                   </Panel>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
@@ -99,6 +98,17 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
+        <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="8,4" ItemSpacing="8"
+                   IsVisible="{Binding Current.CanUploadSkin, FallbackValue=False}">
+          <TextBlock IsVisible="{Binding Current.IsOffline, FallbackValue=False}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{l:T accounts.skin.local}" ToolTip.Tip="{l:T accounts.skin.local_hint}" />
+          <CheckBox IsVisible="{Binding Current.IsMicrosoft, FallbackValue=False}" x:Name="SlimSkin" Content="{l:T accounts.skin.slim}" />
+          <Button x:Name="ImportSkin" Click="ImportSkin_Click">
+            <Panel>
+              <TextBlock IsVisible="{Binding Current.IsOffline, FallbackValue=False}" Text="{l:T accounts.skin.import}" />
+              <TextBlock IsVisible="{Binding Current.IsMicrosoft, FallbackValue=False}" Text="{l:T accounts.skin.upload}" />
+            </Panel>
+          </Button>
+        </WrapPanel>
       </Grid>
     </Border>
 

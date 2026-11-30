@@ -54,6 +54,26 @@ public static class ResourcePackOptions
         File.WriteAllLines(path, lines, new UTF8Encoding(false));
     }
 
+    internal static void SelectLocalSkin(string workDir, string? selected, Func<string, bool> owned)
+    {
+        var path = Path.Combine(workDir, "options.txt");
+        var lines = File.Exists(path) ? File.ReadAllLines(path).ToList() : [];
+        var entries = ReadList(lines, Key);
+        var next = entries.Where(e => !owned(e)).ToList();
+        if (selected is not null) next.Add(selected);
+        if (next.SequenceEqual(entries)) return;
+        SetLine(lines, Key, next);
+        var oldAccepted = ReadList(lines, IncompatibleKey);
+        if (oldAccepted.Any(owned)) SetLine(lines, IncompatibleKey, oldAccepted.Where(e => !owned(e)));
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllLines(temp, lines, new UTF8Encoding(false));
+            File.Move(temp, path, true);
+        }
+        finally { File.Delete(temp); }
+    }
+
     private static void SetLine(List<string> lines, string key, IEnumerable<string> entries)
     {
         var json = new JsonArray(entries.Select(e => (JsonNode?)JsonValue.Create(e)).ToArray()).ToJsonString();

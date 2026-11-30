@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Text.Json.Nodes;
+using System.Security.Cryptography;
 using Amber.Core.Localization;
 using Amber.Core.Net;
 
@@ -41,7 +44,7 @@ public sealed class AccountService(HttpClient http, AccountStore store, string d
         switch (account.Kind)
         {
             case AccountKind.Offline:
-                return new ResolvedSession(OfflineAccount.Create(account.Name), []);
+                return new ResolvedSession(OfflineAccount.Create(account.Name) with { LocalSkinFile = LocalSkinFile(account) }, []);
 
             case AccountKind.Microsoft:
                 await CreateMicrosoftAuth().RefreshAsync(account, ct);
@@ -65,14 +68,75 @@ public sealed class AccountService(HttpClient http, AccountStore store, string d
         }
     }
 
-    /// <summary>下载并缓存皮肤，返回 PNG 路径。没有皮肤或下载失败时返回 null（预览退回默认头像）。</summary>
     private const int MaxSkinBytes = 4 * 1024 * 1024;
     private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    public static async Task<byte[]> ReadSkinPngAsync(Stream png, bool offline, bool slim, CancellationToken ct = default)
+    {
+        var bytes = await ReadCappedAsync(png, MaxSkinBytes, SkinStallTimeout, ct);
+        ValidateSkin(bytes, offline, slim);
+        return bytes;
+    }
+
+    private static void ValidateSkin(byte[] bytes, bool offline, bool slim)
+    {
+        var height = bytes.Length >= 24 ? BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20)) : 0;
+        if (bytes.Length is < 45 or > MaxSkinBytes || !bytes.AsSpan().StartsWith(PngSignature)
+            || !bytes.AsSpan(12, 4).SequenceEqual("IHDR"u8) || !bytes.AsSpan()[^8..^4].SequenceEqual("IEND"u8)
+            || BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16)) != 64
+            || (height != 64 && (height != 32 || slim || offline)))
+            throw new InvalidDataException(L.T(offline ? "accounts.skin.offline_invalid" : "accounts.skin.invalid"));
+    }
+
+    public async Task ImportSkinAsync(Account account, byte[] bytes, bool slim, CancellationToken ct = default)
+    {
+        if (account.Kind is not (AccountKind.Microsoft or AccountKind.Offline)) throw new ArgumentException(nameof(account));
+        var offline = account.Kind == AccountKind.Offline;
+        ValidateSkin(bytes, offline, slim);
+        if (offline)
+        {
+            var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            var folder = Path.Combine(dataDir, "skins", "local");
+            Directory.CreateDirectory(folder);
+            var file = Path.Combine(folder, digest + ".png");
+            await CacheFile.SaveAsync(file, bytes, saved => saved.AsSpan().SequenceEqual(bytes), MaxSkinBytes, ct);
+            account.LocalSkinDigest = digest;
+            Store.Save();
+            return;
+        }
+
+        using var login = NetworkPolicy.Scope(NetworkCategory.Login);
+        await ResolveAsync(account, ct);
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(slim ? "slim" : "classic"), "variant");
+        var image = new ByteArrayContent(bytes);
+        image.Headers.ContentType = new("image/png");
+        form.Add(image, "file", "skin.png");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.minecraftservices.com/minecraft/profile/skins") { Content = form };
+        request.Headers.Authorization = new("Bearer", account.AccessToken);
+        using var response = await http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        var profile = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
+        var active = (profile?["skins"] as JsonArray)?.FirstOrDefault(s => s?["state"]?.GetValue<string>() == "ACTIVE");
+        if (active?["url"]?.GetValue<string>() is not { Length: > 0 } url)
+            throw new InvalidDataException(L.T("accounts.skin.unconfirmed"));
+        account.SkinUrl = url;
+        account.SlimSkin = string.Equals(active["variant"]?.GetValue<string>(), "SLIM", StringComparison.OrdinalIgnoreCase);
+        Store.Save();
+    }
+
+    private string? LocalSkinFile(Account account)
+    {
+        if (account.LocalSkinDigest is not { Length: 64 } hash || !hash.All(char.IsAsciiHexDigit)) return null;
+        var path = Path.Combine(dataDir, "skins", "local", hash + ".png");
+        return File.Exists(path) ? path : null;
+    }
 
     public async Task<string?> GetSkinFileAsync(Account account, CancellationToken ct = default)
     {
         try
         {
+            if (account.Kind == AccountKind.Offline) return LocalSkinFile(account);
             if (account is { Kind: AccountKind.External, SkinUrl: null }) await External.LoadSkinAsync(account, ct);
             if (account.SkinUrl is not { } url) return null;
             // A third-party login server names the skin address: only plain web addresses, a capped size, and a real PNG.

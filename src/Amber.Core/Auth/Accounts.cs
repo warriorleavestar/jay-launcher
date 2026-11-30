@@ -25,6 +25,7 @@ public sealed class Account
     public DateTimeOffset? AccessTokenExpires { get; set; }
     public string? Xuid { get; set; }
     public string? SkinUrl { get; set; }
+    public string? LocalSkinDigest { get; set; }
     public bool SlimSkin { get; set; }
 
     // 外置登录
@@ -112,6 +113,7 @@ public sealed class AccountStore(string path)
             account.Id = Accounts[existing].Id;
             // Logging in again must not drop the Jay account binding.
             account.JayAddress ??= Accounts[existing].JayAddress;
+            if (account.Kind == AccountKind.Offline) account.LocalSkinDigest ??= Accounts[existing].LocalSkinDigest;
             Accounts[existing] = account;
         }
         else

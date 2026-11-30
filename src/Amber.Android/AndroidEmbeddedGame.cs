@@ -65,7 +65,8 @@ internal static class AndroidEmbeddedGame
             throw new ArgumentException("Minecraft names must use 1-16 letters, numbers or underscores.");
         var gameRoot = Path.Combine(context.FilesDir!.AbsolutePath, "minecraft");
         var gameDirectory = new GameDirectory(gameRoot);
-        var requiredJava = gameDirectory.ResolveVersion(versionId).JavaVersion?.MajorVersion ?? 8;
+        var version = gameDirectory.ResolveVersion(versionId);
+        var requiredJava = version.JavaVersion?.MajorVersion ?? 8;
         if (!AndroidRuntimeChoice.IsSupported(requiredJava))
             throw new InvalidOperationException(L.T("mobile.runtime.unsupported"));
         var java25 = AndroidRuntimeStore.RequiresJava25(context, versionId);
@@ -89,6 +90,7 @@ internal static class AndroidEmbeddedGame
         var workDir = options.WorkingDirectory ?? gameRoot;
         Directory.CreateDirectory(workDir);
         await CreateMobileOptionsIfMissingAsync(workDir, ct);
+        OfflineSkinPack.Prepare(gameDirectory, version, workDir, options.Session);
 
         var sdl = UsesSdl(context, versionId);
         var packagedNativeRoot = context.ApplicationInfo!.NativeLibraryDir!;

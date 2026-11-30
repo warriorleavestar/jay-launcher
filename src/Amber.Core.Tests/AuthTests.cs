@@ -113,6 +113,85 @@ public class AuthTests
         Assert.Equal("t2", result.Account.AccessToken);
     }
 
+    private static byte[] TestSkin() => Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAmElEQVR4nO3QMREAIBDAsFeHIUzgGmRkoEP2XmefdX82OkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAO0B9wgCHViRiFsAAAAASUVORK5CYII=");
+
+    [Theory]
+    [InlineData(false, "classic")]
+    [InlineData(true, "slim")]
+    public async Task UploadingSkinUsesTheChosenModelAndPersistsTheConfirmedProfile(bool slim, string variant)
+    {
+        const string endpoint = "https://api.minecraftservices.com/minecraft/profile/skins";
+        const string texture = "https://textures.minecraft.net/texture/test";
+        var profile = $$"""{"skins":[{"state":"ACTIVE","url":"{{texture}}","variant":"{{variant}}"}]}""";
+        var fake = new FakeHttp().On(endpoint, profile);
+        using var http = new HttpClient(fake);
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var store = new AccountStore(Path.Combine(folder.FullName, "accounts.json"));
+            var account = new Account { Kind = AccountKind.Microsoft, Name = "Test", Uuid = Guid.NewGuid(),
+                AccessToken = "test", AccessTokenExpires = DateTimeOffset.UtcNow.AddHours(1) };
+            store.AddOrUpdate(account);
+            var service = new AccountService(http, store, folder.FullName, () => null);
+            var png = TestSkin();
+            await service.ImportSkinAsync(account, png, slim);
+            var request = Assert.Single(fake.Requests);
+            Assert.Equal(endpoint, request.Url);
+            Assert.Contains("image/png", request.Body);
+            Assert.Contains(variant, request.Body);
+            store.Load();
+            Assert.Equal(texture, store.Selected!.SkinUrl);
+            Assert.Equal(slim, store.Selected.SlimSkin);
+            await Assert.ThrowsAsync<InvalidDataException>(() => service.ImportSkinAsync(account, [1, 2, 3], slim));
+            Assert.Single(fake.Requests);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
+    public async Task OfflineImportSurvivesRestartAndOnlyChangesItsSelectedDefaultTexture()
+    {
+        using var http = new HttpClient(new FakeHttp());
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var service = new AccountService(http, new AccountStore(Path.Combine(folder.FullName, "accounts.json")), folder.FullName, () => null);
+            var a = service.AddOffline("Player");
+            var png = TestSkin();
+            await service.ImportSkinAsync(a, png, false);
+            service.Store.Load();
+            a = service.AddOffline("Player");
+            var path = await service.GetSkinFileAsync(a);
+            Assert.Equal(png, File.ReadAllBytes(path!));
+            var session = (await service.ResolveAsync(a)).Session;
+            Assert.Equal(path, session.LocalSkinFile);
+            var game = new Amber.Core.Game.GameDirectory(folder.FullName);
+            var version = new Amber.Core.Game.VersionJson { Id = "1.7.10" };
+            Directory.CreateDirectory(game.VersionDir(version.Id));
+            const string texture = "assets/minecraft/textures/entity/steve.png";
+            using (var jar = System.IO.Compression.ZipFile.Open(game.VersionJarPath(version.Id), System.IO.Compression.ZipArchiveMode.Create))
+                jar.CreateEntry(texture);
+            var options = Path.Combine(folder.FullName, "options.txt");
+            File.WriteAllText(options, "resourcePacks:[\"vanilla\",\"custom.zip\"]\nmusic:0.4\n");
+            Amber.Core.Launch.OfflineSkinPack.Prepare(game, version, folder.FullName, session);
+            var entries = Amber.Core.Content.ResourcePackOptions.ReadList(folder.FullName);
+            Assert.Equal(new[] { "vanilla", "custom.zip" }, entries.Take(2));
+            using (var pack = System.IO.Compression.ZipFile.OpenRead(Path.Combine(folder.FullName, "resourcepacks", entries.Last())))
+            {
+                Assert.Equal(2, pack.Entries.Count);
+                using var file = pack.GetEntry(texture)!.Open();
+                using var copy = new MemoryStream();
+                file.CopyTo(copy);
+                Assert.Equal(png, copy.ToArray());
+            }
+            var other = (await service.ResolveAsync(service.AddOffline("Other"))).Session;
+            Amber.Core.Launch.OfflineSkinPack.Prepare(game, version, folder.FullName, other);
+            Assert.Equal(new[] { "vanilla", "custom.zip" }, Amber.Core.Content.ResourcePackOptions.ReadList(folder.FullName));
+            Assert.Contains("music:0.4", File.ReadAllLines(options));
+        }
+        finally { folder.Delete(true); }
+    }
+
     [Fact]
     public void AuthlibArgs_ContainAgentAndPrefetchedMetadata()
     {

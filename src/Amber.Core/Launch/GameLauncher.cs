@@ -381,6 +381,7 @@ public sealed class GameLauncher(GameDirectory dir)
         Directory.CreateDirectory(workDir);
         PrepareLegacyAssets(version, workDir);
         GameLanguage.Prepare(dir, version, workDir);
+        OfflineSkinPack.Prepare(dir, version, workDir, options.Session);
         if (version.AmberLegacyLibs is { Count: > 0 } fml) Amber.Core.Install.LegacyForge.EnsureLibraries(dir.Root, workDir, fml, onOutput);
 
         var psi = new ProcessStartInfo(options.JavaPath)
