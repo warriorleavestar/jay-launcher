@@ -147,7 +147,7 @@ public sealed class EasyTierProcessGuardTests : IDisposable
         };
         if (reusedBy != "program") Assert.True(await Until(() => Core(other.Id) > 0), "the shell is running");
         // The record of a watcher (or core) that a Jay which is gone now started, just before the PID was handed on.
-        var deadJay = Start("/bin/true");
+        var deadJay = Start("/bin/sh", "-c", "exit 0");
         deadJay.WaitForExit();
         var tracked = reusedBy == "program" ? core : EasyTierProcessGuard.WatcherExecutable;
         var record = EasyTierProcessTracker.Track(other, _dir, tracked, deadJay.Id, ownerStartTicks: 1)!;
