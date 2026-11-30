@@ -77,11 +77,23 @@ else
 fi
 codesign --verify --deep --strict --verbose=2 "$bundle"
 
+# The signed executable must carry the cosmetic adapter before it enters either installer.
+if ! LC_ALL=C grep -aFq 'jay/skin/RoomSkinAgent.class' "$macos/Jay"; then
+    echo "Room skin agent missing from published Jay executable" >&2
+    exit 1
+fi
+
 bash "$root/scripts/package-macos-update.sh" "$bundle" "$output/Jay-$rid.pkg"
 
 ln -s /Applications "$stage/dmg/Applications"
 dmg="$output/Jay-$rid.dmg"
 rm -f "$dmg"
-hdiutil create -quiet -volname "Jay" -srcfolder "$stage/dmg" -ov -format UDZO "$dmg"
-hdiutil verify "$dmg" >/dev/null
+# DiskImages can temporarily fail to attach its helper image on hosted macOS runners.
+for attempt in 1 2 3; do
+    if hdiutil create -volname "Jay" -srcfolder "$stage/dmg" -ov -format UDZO "$dmg" && hdiutil verify "$dmg"; then
+        break
+    fi
+    if [[ "$attempt" == 3 ]]; then exit 1; fi
+    sleep "$((attempt * 3))"
+done
 printf '%s\n' "$dmg"

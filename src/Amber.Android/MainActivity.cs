@@ -24,11 +24,25 @@ public sealed class MainActivity : AvaloniaMainActivity
     private const int InstallPermissionRequest = 3821;
     private TaskCompletionSource<bool>? _installPermission;
 
+    private static bool HasRoomSkinClass(Stream agent)
+    {
+        using var archive = new System.IO.Compression.ZipArchive(agent);
+        return archive.GetEntry("jay/skin/RoomSkinAgent.class") is not null;
+    }
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
         if (Intent?.GetBooleanExtra(GameActivity.TouchSettingsSelfTestExtra, false) == true)
         {
+            // Exercise the resource from the installed, linked APK in the emulator smoke test.
+            using var agent = typeof(Amber.Core.Launch.GameLauncher).Assembly.GetManifestResourceStream("Amber.Core.room-skin.jar");
+            if (agent is null || !HasRoomSkinClass(agent))
+            {
+                global::Android.Util.Log.Error("JayPackageCheck", "Missing room skin agent");
+                Finish();
+                return;
+            }
             var selfTest = new Intent(this, typeof(GameActivity));
             selfTest.PutExtra(GameActivity.TouchSettingsSelfTestExtra, true);
             selfTest.PutExtra(GameActivity.PseudoLocalizationSelfTestExtra,
