@@ -65,6 +65,7 @@ static jmethodID g_is_text_input_at;
 static jmethodID g_gui_scale;
 static jmethodID g_inventory_stack_count;
 static jmethodID g_dispatch_inventory_split;
+static _Atomic int g_input_bridge_ready;
 static _Atomic int g_input_bridge_error_logged;
 static char g_load_error[256];
 static char g_runtime_error[2048];
@@ -114,6 +115,9 @@ int jay_jvm_abi_version(void) {
 __attribute__((visibility("default")))
 void jay_gameplay_mode_set(int active) {
     atomic_store(&g_gameplay_mode, active ? 1 : 0);
+    // GLFW calls this from its event poll with a live game window. Before that point,
+    // even a keyboard-focus query can initialize ItemStack before Minecraft's registries.
+    atomic_store(&g_input_bridge_ready, 1);
 }
 
 __attribute__((visibility("default")))
@@ -317,13 +321,15 @@ int jay_jvm_run_main(JNIEnv *env, const char *class_name, int argc, const char *
         (*env)->DeleteLocalRef(env, value);
         if (jay_capture_exception(env, "SetObjectArrayElement(argument)") != 0) return JNI_ERR;
     }
+    if (strcmp(class_name, "nz/work/minecraft/jay/AndroidGameBootstrap") != 0)
+        atomic_store(&g_input_bridge_ready, 1);
     (*env)->CallStaticVoidMethod(env, main_class, main_method, arguments);
     return jay_capture_exception(env, "CallStaticVoidMethod(main)") == 0 ? JNI_OK : JNI_ERR;
 }
 
 static JNIEnv *jay_input_environment(int *attached) {
     *attached = 0;
-    if (g_vm == NULL || g_input_bridge_class == NULL) return NULL;
+    if (!atomic_load(&g_input_bridge_ready) || g_vm == NULL || g_input_bridge_class == NULL) return NULL;
     JNIEnv *env = NULL;
     jint result = (*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_6);
     if (result == JNI_OK) return env;
@@ -420,7 +426,7 @@ int jay_java_inventory_split(float x, float y, int count) {
 int jay_game_frame_mining_progress(void) {
     // SDL presents on the already-attached Minecraft render thread.
     JNIEnv *env = NULL;
-    if (!g_vm || !g_frame_mining_progress ||
+    if (!atomic_load(&g_input_bridge_ready) || !g_vm || !g_frame_mining_progress ||
         (*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return -1;
     jint value = (*env)->CallStaticIntMethod(env, g_input_bridge_class, g_frame_mining_progress);
     return jay_finish_input_call(env, 0, JNI_TRUE) ? value : -1;
