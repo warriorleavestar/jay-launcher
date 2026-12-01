@@ -1,0 +1,145 @@
+diff --git a/src/egl_context.c b/src/egl_context.c
+index 6a908b8..339b713 100644
+--- a/src/egl_context.c
++++ b/src/egl_context.c
+@@ -290,11 +290,25 @@ static void swapBuffersEGL(_GLFWwindow* window)
+     }
+ #endif
+ 
++#if defined(__ANDROID__)
++    if (!_glfwPrepareAndroidSurface(window))
++        return;
++    if (!eglSwapBuffers(_glfw.egl.display, window->context.egl.surface))
++    {
++        EGLint error = eglGetError();
++        window->context.egl.invalidSurface = error == EGL_BAD_SURFACE || error == EGL_BAD_NATIVE_WINDOW;
++    }
++#else
+     eglSwapBuffers(_glfw.egl.display, window->context.egl.surface);
++#endif
+ }
+ 
+ static void swapIntervalEGL(int interval)
+ {
++#if defined(__ANDROID__)
++    _GLFWwindow* window = _glfwPlatformGetTls(&_glfw.contextSlot);
++    window->context.egl.swapInterval = interval;
++#endif
+     eglSwapInterval(_glfw.egl.display, interval);
+ }
+ 
+@@ -755,6 +769,10 @@ GLFWbool _glfwCreateContextEGL(_GLFWwindow* window,
+ 
+     SET_ATTRIB(EGL_NONE, EGL_NONE);
+ 
++#if defined(__ANDROID__)
++    memcpy(window->context.egl.surfaceAttributes, attribs, index * sizeof(EGLint));
++    window->context.egl.swapInterval = 1;
++#endif
+     native = _glfw.platform.getEGLNativeWindow(window);
+     // HACK: ANGLE does not implement eglCreatePlatformWindowSurfaceEXT
+     //       despite reporting EGL_EXT_platform_base
+diff --git a/src/internal.h b/src/internal.h
+index 8873359..bc874f8 100644
+--- a/src/internal.h
++++ b/src/internal.h
+@@ -503,6 +503,11 @@ struct _GLFWcontext
+         EGLContext      handle;
+         EGLSurface      surface;
+         void*           client;
++#if defined(__ANDROID__)
++        EGLint           surfaceAttributes[40];
++        GLFWbool         invalidSurface;
++        int              swapInterval;
++#endif
+     } egl;
+ 
+     struct {
+diff --git a/src/null_platform.h b/src/null_platform.h
+index 21e7b2e..74679ce 100644
+--- a/src/null_platform.h
++++ b/src/null_platform.h
+@@ -268,6 +268,9 @@ int _glfwGetKeyScancodeNull(int key);
+ 
+ EGLenum _glfwGetEGLPlatformNull(EGLint** attribs);
+ EGLNativeDisplayType _glfwGetEGLNativeDisplayNull(void);
++#if defined(__ANDROID__)
++GLFWbool _glfwPrepareAndroidSurface(_GLFWwindow* window);
++#endif
+ EGLNativeWindowType _glfwGetEGLNativeWindowNull(_GLFWwindow* window);
+ 
+ void _glfwGetRequiredInstanceExtensionsNull(char** extensions);
+diff --git a/src/null_window.c b/src/null_window.c
+index a749706..18c5594 100644
+--- a/src/null_window.c
++++ b/src/null_window.c
+@@ -32,6 +32,7 @@
+ #if defined(__ANDROID__)
+ #include <android/native_window.h>
+ #include <dlfcn.h>
++#include <unistd.h>
+ #define JAY_MENU_EVENT_CAPACITY 32
+ #define JAY_MENU_EVENT_POINTER 1
+ #define JAY_MENU_EVENT_SPLIT 2
+@@ -114,6 +115,61 @@ static GLFWbool connectJayBridge(void)
+            jayJavaPointer && jayJavaMouseButton && jayJavaKey && jayJavaScroll &&
+            jayJavaChar && jayJavaLook && jayJavaInventorySplit;
+ }
++
++// SurfaceView may discard its BufferQueue while the world keeps ticking. Only
++// the render thread can bind a replacement to the game's existing GL context.
++GLFWbool _glfwPrepareAndroidSurface(_GLFWwindow* window)
++{
++    ANativeWindow* next = jaySurfaceAcquire();
++    ANativeWindow* previous = window->null.nativeWindow;
++    if (!next)
++    {
++        usleep(16000);
++        return GLFW_FALSE;
++    }
++    if (next == previous && !window->context.egl.invalidSurface)
++    {
++        jaySurfaceRelease(next);
++        return GLFW_TRUE;
++    }
++
++    EGLDisplay display = _glfw.egl.display;
++    EGLSurface old = window->context.egl.surface;
++    // Some devices reuse a native window after invalidating its EGL surface.
++    // EGL only permits one surface per native window.
++    if (next == previous && old != EGL_NO_SURFACE)
++    {
++        if (!eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT))
++        {
++            jaySurfaceRelease(next);
++            return GLFW_FALSE;
++        }
++        eglDestroySurface(display, old);
++        window->context.egl.surface = old = EGL_NO_SURFACE;
++    }
++    EGLSurface surface = eglCreateWindowSurface(display, window->context.egl.config,
++                                                (EGLNativeWindowType) next,
++                                                window->context.egl.surfaceAttributes);
++    if (surface == EGL_NO_SURFACE ||
++        !eglMakeCurrent(display, surface, surface, window->context.egl.handle))
++    {
++        if (surface != EGL_NO_SURFACE)
++            eglDestroySurface(display, surface);
++        jaySurfaceRelease(next);
++        usleep(16000);
++        return GLFW_FALSE;
++    }
++
++    window->context.egl.surface = surface;
++    window->context.egl.invalidSurface = GLFW_FALSE;
++    window->null.nativeWindow = next;
++    if (old != EGL_NO_SURFACE)
++        eglDestroySurface(display, old);
++    jaySurfaceRelease(previous);
++    eglSwapInterval(display, window->context.egl.swapInterval);
++    _glfwSetWindowSizeNull(window, ANativeWindow_getWidth(next), ANativeWindow_getHeight(next));
++    return GLFW_TRUE;
++}
+ #endif
+ 
+ static void applySizeLimits(_GLFWwindow* window, int* width, int* height)

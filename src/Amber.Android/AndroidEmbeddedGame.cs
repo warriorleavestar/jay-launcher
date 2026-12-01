@@ -98,12 +98,11 @@ internal static class AndroidEmbeddedGame
             requiredJava, allowPackagedFallback: sdl);
         RequireNativeFiles(nativeRoot, AndroidNativeLibraries.RequiredForJava(requiredJava));
         var sdlLibrary = sdl
-            ? AndroidNativeLibraries.ResolveSdlLibrary(packagedNativeRoot, nativeRoot)
+            ? AndroidNativeLibraries.ResolveWindowLibrary(packagedNativeRoot, nativeRoot, "libSDL3.so")
             : null;
         if (sdlLibrary is not null && !File.Exists(sdlLibrary))
             throw new FileNotFoundException("The Android SDL bridge is missing.", sdlLibrary);
-        var glfw = Path.Combine(nativeRoot, "libglfw.so");
-        if (!File.Exists(glfw)) glfw = Path.Combine(context.ApplicationInfo!.NativeLibraryDir!, "libglfw.so");
+        var glfw = AndroidNativeLibraries.ResolveWindowLibrary(packagedNativeRoot, nativeRoot, "libglfw.so");
         if (!File.Exists(glfw)) throw new FileNotFoundException("The Android GLFW bridge is missing.", glfw);
 
         var cache = Path.Combine(context.CacheDir!.AbsolutePath, "game");

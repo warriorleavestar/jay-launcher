@@ -35,11 +35,10 @@ internal static class AndroidNativeLibraries
         return packagedRoot;
     }
 
-    // SDLActivity owns the APK's SDL window and frame callback. LWJGL must swap that
-    // same window when the downloaded Java runtime still contains an older SDL copy.
-    public static string ResolveSdlLibrary(string packagedRoot, string runtimeRoot)
+    // The APK owns the Android window lifecycle. Keep its bridge on upgrades even if
+    // a previously installed Java runtime has an older copy of the same library.
+    public static string ResolveWindowLibrary(string packagedRoot, string runtimeRoot, string name)
     {
-        const string name = "libSDL3.so";
         var packaged = Path.Combine(packagedRoot, name);
         return File.Exists(packaged) ? packaged : Path.Combine(runtimeRoot, name);
     }

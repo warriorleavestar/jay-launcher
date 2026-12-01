@@ -101,14 +101,17 @@ public sealed class MobilePortTests
             Assert.Equal(native, AndroidNativeLibraries.ResolveRoot(runtime, packaged, 25, true));
             Assert.Equal(native, AndroidNativeLibraries.ResolveRoot(runtime, packaged, 25, false));
 
-            var packagedSdl = Path.Combine(packaged, "libSDL3.so");
-            File.WriteAllBytes(packagedSdl, [1]);
-            Assert.Equal(packagedSdl, AndroidNativeLibraries.ResolveSdlLibrary(packaged, native));
-            var runtimeSdl = Path.Combine(native, "libSDL3.so");
-            File.WriteAllBytes(runtimeSdl, [1]);
-            Assert.Equal(packagedSdl, AndroidNativeLibraries.ResolveSdlLibrary(packaged, native));
-            File.Delete(packagedSdl);
-            Assert.Equal(runtimeSdl, AndroidNativeLibraries.ResolveSdlLibrary(packaged, native));
+            foreach (var library in new[] { "libSDL3.so", "libglfw.so" })
+            {
+                var bundled = Path.Combine(packaged, library);
+                var downloaded = Path.Combine(native, library);
+                File.WriteAllBytes(bundled, [1]);
+                Assert.Equal(bundled, AndroidNativeLibraries.ResolveWindowLibrary(packaged, native, library));
+                File.WriteAllBytes(downloaded, [1]);
+                Assert.Equal(bundled, AndroidNativeLibraries.ResolveWindowLibrary(packaged, native, library));
+                File.Delete(bundled);
+                Assert.Equal(downloaded, AndroidNativeLibraries.ResolveWindowLibrary(packaged, native, library));
+            }
         }
         finally
         {
