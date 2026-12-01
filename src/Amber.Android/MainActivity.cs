@@ -141,7 +141,7 @@ public sealed class MainActivity : AvaloniaMainActivity
             _installPermission?.TrySetResult(PackageManager!.CanRequestPackageInstalls());
     }
 
-    private async Task InstallUpdate(string path, CancellationToken ct)
+    private async Task InstallUpdate(string path, int? previewBuild, CancellationToken ct)
     {
         if (FindGameTask(this) is not null)
             throw new InvalidOperationException(L.T("tools.update.finish_game"));
@@ -152,10 +152,12 @@ public sealed class MainActivity : AvaloniaMainActivity
         var candidate = pm.GetPackageArchiveInfo(path, PackageInfoFlags.Signatures);
         var current = pm.GetPackageInfo(PackageName!, PackageInfoFlags.Signatures);
         var signers = current?.Signatures;
+        var candidateCode = OperatingSystem.IsAndroidVersionAtLeast(28) ? candidate?.LongVersionCode : candidate?.VersionCode;
         if (candidate?.PackageName != PackageName || signers is not { Count: > 0 }
             || candidate?.Signatures is not { Count: > 0 } offered
             || !signers.Select(s => s.ToCharsString()).Order().SequenceEqual(offered.Select(s => s.ToCharsString()).Order())
-            || (OperatingSystem.IsAndroidVersionAtLeast(28) ? candidate.LongVersionCode <= current!.LongVersionCode : candidate.VersionCode <= current!.VersionCode))
+            || (previewBuild.HasValue && candidateCode != previewBuild)
+            || candidateCode <= (OperatingSystem.IsAndroidVersionAtLeast(28) ? current!.LongVersionCode : current!.VersionCode))
             throw new InvalidDataException(L.T("tools.update.identity"));
 #pragma warning restore CS0618, CA1422
         if (!pm.CanRequestPackageInstalls())

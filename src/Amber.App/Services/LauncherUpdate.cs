@@ -11,7 +11,7 @@ namespace Amber.App.Services;
 /// <summary>Install only the native installer explicitly listed in a trustee-signed release.</summary>
 public static class LauncherUpdate
 {
-    public static Func<string, CancellationToken, Task>? AndroidInstall { private get; set; }
+    public static Func<string, int?, CancellationToken, Task>? AndroidInstall { private get; set; }
 
     private static string CurrentRid => OperatingSystem.IsAndroid() ? "android" : RuntimeInformation.RuntimeIdentifier;
     private static string CacheRoot => Path.Combine(AppSettings.DataDir, "launcher-updates");
@@ -35,10 +35,10 @@ public static class LauncherUpdate
     internal static void CleanInstalledDownloads()
     {
         if (PackageName(CurrentRid) is { } name)
-            _ = Task.Run(() => CleanInstalledDownloads(CacheRoot, UpdateChecker.CurrentVersion, name));
+            _ = Task.Run(() => CleanInstalledDownloads(CacheRoot, UpdateChecker.CurrentVersion, name, AndroidPreviewChannel.InstalledBuild));
     }
 
-    internal static void CleanInstalledDownloads(string root, string current, string package)
+    internal static void CleanInstalledDownloads(string root, string current, string package, long previewBuild = 0)
     {
         try
         {
@@ -49,7 +49,8 @@ public static class LauncherUpdate
                 var parts = entry.Name.Split('_', 2);
                 if (entry.LinkTarget is not null || parts.Length != 2 || !Version.TryParse(parts[0], out var target)
                     || parts[1].Length != 64 || !parts[1].All(char.IsAsciiHexDigit)
-                    || (current != target.ToString() && !UpdateChecker.IsNewer(current, parts[0]))) continue;
+                    || (target.Revision > 0 && previewBuild > 0 ? target.Revision > previewBuild
+                        : current != target.ToString() && !UpdateChecker.IsNewer(current, parts[0]))) continue;
                 File.Delete(Path.Combine(entry.FullName, package));
                 if (!entry.EnumerateFileSystemInfos().Any()) entry.Delete();
             }
@@ -67,7 +68,9 @@ public static class LauncherUpdate
         service.Tasks.Start("update", L.F("tools.update.task", update.Info.Version), async (task, ct) =>
         {
             CheckCanInstall(service);
-            var check = new UpdateCheck(service.Http, AppSettings.DataDir);
+            var stateDir = update.AndroidPreviewBuild.HasValue
+                ? AndroidPreviewChannel.StateDirectory(AppSettings.DataDir) : AppSettings.DataDir;
+            var check = new UpdateCheck(service.Http, stateDir);
             var version = update.Info.Version.Split('-', '+')[0];
             var cache = Path.Combine(CacheRoot, Version.TryParse(version, out var parsed)
                 ? $"{parsed}_{update.Sums[name]}" : update.Sums[name]);
@@ -82,7 +85,7 @@ public static class LauncherUpdate
                 if (check.HighestSeq > update.Check.Seq) throw new InvalidOperationException(L.T("tools.update.verdict.rollback"));
                 if (OperatingSystem.IsAndroid())
                 {
-                    await (AndroidInstall ?? throw new InvalidOperationException(L.T("tools.update.foreground")))(path, timeout.Token);
+                    await (AndroidInstall ?? throw new InvalidOperationException(L.T("tools.update.foreground")))(path, update.AndroidPreviewBuild, timeout.Token);
                 }
                 else
                 {

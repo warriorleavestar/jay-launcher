@@ -23,7 +23,7 @@ public static class AutoUpdateCheck
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
 
     /// <summary>The feed to use: the user's own address, or the official one when none is set.</summary>
-    public static string FeedFor(string? userFeed) => string.IsNullOrWhiteSpace(userFeed) ? OfficialFeed : userFeed.Trim();
+    public static string FeedFor(string? userFeed) => string.IsNullOrWhiteSpace(userFeed) ? (AndroidPreviewChannel.InstalledBuild > 0 ? AndroidPreviewChannel.Feed : OfficialFeed) : userFeed.Trim();
 
     /// <summary>
     /// The feed a manual check asks, or null when it makes no request at all: on a phone or tablet

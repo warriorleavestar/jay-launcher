@@ -249,7 +249,7 @@ public sealed partial class ToolsViewModel : PageViewModel
             return;
         }
         // Privacy plan item 2: a newer release is offered only when enough Jay release keys signed it.
-        (UpdateStatus, UpdateUrl, _installOffer) = await RunUpdateCheckAsync(new UpdateCheck(service.Http, AppSettings.DataDir), feed, UpdateChecker.CurrentVersion);
+        (UpdateStatus, UpdateUrl, _installOffer) = await RunUpdateCheckAsync(UpdateCheck.ForFeed(service.Http, AppSettings.DataDir, feed), feed, UpdateChecker.CurrentVersion);
         CanInstallUpdate = _installOffer is not null;
     }
 

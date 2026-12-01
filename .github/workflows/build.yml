@@ -202,6 +202,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
+      JayAndroidPreview: ${{ !startsWith(github.ref, 'refs/tags/v') }}
       RELEASE_SIGNED_ANDROID: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_android_preview) }}
       MINECRAFT_LEGACY_INPUT_VERSION: '1.21.11'
       MINECRAFT_NAMED_INPUT_VERSION: '26.3'

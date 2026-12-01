@@ -19,6 +19,13 @@ public sealed class Application : AvaloniaAndroidApplication<Amber.App.App>
     public override void OnCreate()
     {
         AppContext.SetData(Amber.Core.Multiplayer.EasyTierInstaller.AndroidNativeDirectoryKey, ApplicationInfo!.NativeLibraryDir);
+#if JAY_ANDROID_PREVIEW
+        var installed = PackageManager!.GetPackageInfo(PackageName!, (PackageInfoFlags)0)!;
+#pragma warning disable CS0618, CA1422
+        var build = OperatingSystem.IsAndroidVersionAtLeast(28) ? installed.LongVersionCode : installed.VersionCode;
+#pragma warning restore CS0618, CA1422
+        Amber.Core.Launch.AndroidPreviewChannel.Configure(build, installed.VersionName!);
+#endif
         var files = FilesDir!.AbsolutePath;
         Environment.SetEnvironmentVariable("AMBER_DATA_DIR", Path.Combine(files, "amber"));
         // The dedicated :game process does not create Avalonia's launcher view model, so it

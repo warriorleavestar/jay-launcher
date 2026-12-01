@@ -101,7 +101,7 @@ internal sealed class UpdateNotifier : IDisposable
             VerifiedUpdate? update = null;
             try
             {
-                update = await new UpdateCheck(_http, _dataDir, _trust).CheckAsync(feed, UpdateChecker.CurrentVersion, ct);
+                update = await UpdateCheck.ForFeed(_http, _dataDir, feed, _trust).CheckAsync(feed, UpdateChecker.CurrentVersion, ct);
             }
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {

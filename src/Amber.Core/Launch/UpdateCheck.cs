@@ -14,6 +14,7 @@ namespace Amber.Core.Launch;
 public sealed record VerifiedUpdate(UpdateInfo Info, ReleaseCheck Check, IReadOnlyDictionary<string, string> Sums, IReadOnlyDictionary<string, Uri> Assets)
 {
     public bool IsVerified => Check.IsValid;
+    public int? AndroidPreviewBuild { get; init; }
 }
 
 /// <summary>
@@ -26,6 +27,16 @@ public sealed record VerifiedUpdate(UpdateInfo Info, ReleaseCheck Check, IReadOn
 /// </summary>
 public sealed class UpdateCheck(HttpClient http, string dataDir, TrustList? trust = null)
 {
+    private long? _installedPreviewBuild;
+
+    public static UpdateCheck ForFeed(HttpClient http, string dataDir, string feed, TrustList? trust = null) =>
+        AndroidPreviewChannel.InstalledBuild > 0 && feed == AndroidPreviewChannel.Feed
+            ? ForAndroidPreview(http, dataDir, AndroidPreviewChannel.Trust(), AndroidPreviewChannel.InstalledBuild)
+            : new UpdateCheck(http, dataDir, trust);
+
+    internal static UpdateCheck ForAndroidPreview(HttpClient http, string dataDir, TrustList trust, long installedBuild) =>
+        new(http, AndroidPreviewChannel.StateDirectory(dataDir), trust) { _installedPreviewBuild = installedBuild };
+
     public const string StateFileName = "release-seq.txt";
     private const int MaxSums = 1024 * 1024;
     private const int MaxSigs = 128 * 1024;
@@ -89,7 +100,14 @@ public sealed class UpdateCheck(HttpClient http, string dataDir, TrustList? trus
         using var doc = JsonDocument.Parse(await http.GetStringAsync(feed, ct));
         var root = doc.RootElement;
         var tag = Text(root, "tag_name") ?? throw new InvalidDataException(L.T("core.launch.update.missingversion"));
-        if (!UpdateChecker.IsNewer(tag, currentVersion)) return null;
+        int? previewBuild = null;
+        if (_installedPreviewBuild is { } installed)
+        {
+            if (feed.AbsoluteUri != AndroidPreviewChannel.Feed) throw new InvalidDataException(L.T("tools.download.invalid_url"));
+            previewBuild = AndroidPreviewChannel.BuildOf(tag);
+            if (previewBuild <= installed) return null;
+        }
+        else if (!UpdateChecker.IsNewer(tag, currentVersion)) return null;
         string? page = null;
         if (Text(root, "html_url") is { } url)
         {
@@ -116,9 +134,11 @@ public sealed class UpdateCheck(HttpClient http, string dataDir, TrustList? trus
         var (chainSeq, chainHash) = ReadChainState();
         var check = ReleaseSignature.Verify(sigs, sums, chain, tag, trust, HighestSeq, chainSeq: chainSeq, chainHash: chainHash);
         if (!check.IsValid) return new(info, check, empty, assets);
+        if (previewBuild is { } code && check.Seq != code)
+            return new(info, new(ReleaseVerdict.Malformed, tag, check.Seq), empty, assets);
         if (!Remember(check.Seq)) return new(info, new(ReleaseVerdict.Rollback, tag, check.Seq), empty, assets);
         RememberChain(check.ChainSeq, check.ChainHash);
-        return new(info, check, ReleaseSignature.ParseSums(Encoding.UTF8.GetString(sums)), assets);
+        return new(info, check, ReleaseSignature.ParseSums(Encoding.UTF8.GetString(sums)), assets) { AndroidPreviewBuild = previewBuild };
     }
 
     /// <summary>

@@ -177,7 +177,7 @@ public sealed record UpdateInfo(string Version, string? Url, string? Notes);
 /// </summary>
 public sealed class UpdateChecker(HttpClient http)
 {
-    public static string CurrentVersion =>
+    public static string CurrentVersion => AndroidPreviewChannel.DisplayVersion ??
         typeof(UpdateChecker).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
         ?? typeof(UpdateChecker).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 

@@ -36,6 +36,22 @@ public sealed class ReleaseSignatureTests : IDisposable
     private static ReleaseVerdict Check(string manifest, byte[]? sums = null, string? chain = null, string? tag = "v0.9.0", long highest = 0) =>
         ReleaseSignature.Verify(manifest, sums ?? SumsBytes, chain, tag, Own, highest).Verdict;
 
+    [Theory]
+    [InlineData("v0.9.0.97", 97, 97, false)]
+    [InlineData("v1.0.0.96", 96, 97, false)]
+    [InlineData("v0.8.0.98", 98, 97, true)]
+    [InlineData("v0.9.0.98", 97, 97, false)]
+    public async Task PreviewUsesInstalledAndroidBuildAndIndependentSignedSequence(string tag, int sequence, int installed, bool offered)
+    {
+        var (handler, json) = FeedFor(tag, Files(Statement(tag, sequence), [T[0], T[1]]));
+        handler.On(AndroidPreviewChannel.Feed, json);
+        var checker = UpdateCheck.ForAndroidPreview(new HttpClient(handler), _dir, Own, installed);
+        var result = await checker.CheckAsync(AndroidPreviewChannel.Feed, "0.9.0");
+        Assert.Equal(offered, result?.IsVerified == true);
+        Assert.Equal(offered ? sequence : (int?)null, result?.AndroidPreviewBuild);
+        Assert.False(File.Exists(Path.Combine(_dir, UpdateCheck.StateFileName)));
+    }
+
     [Fact]
     public void TwoOfThreeTrusteesPass()
     {
