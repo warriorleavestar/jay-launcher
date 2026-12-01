@@ -87,6 +87,7 @@ public sealed partial class MultiplayerViewModel
 
     private ContactBook? _contacts;
     private ContactPost? _post;
+    private ContactPost? _roomContacts;
     private IPublicNetwork? _postNetwork;
     private DirectoryKeyMemory? _directoryKeys;
     private DispatcherTimer? _mailTimer;
@@ -141,6 +142,38 @@ public sealed partial class MultiplayerViewModel
         }
     }
 
+    private void StartRoomContacts(PrivateMessenger messenger)
+    {
+        var book = Contacts;
+        var room = new ContactPost(() => Identity.KeyPair, book, async (message, ct) =>
+        {
+            if (!ShowPublicNetworks || !ReferenceEquals(_messenger, messenger)) throw new OperationCanceledException();
+            if (await messenger.SendRoomContactAsync(message, ct)) return;
+            // A peer on an older launcher may still be reachable through the existing directory.
+            if (Post is { } post) await post.SendAsync(message.To, message, ct);
+            else throw new IOException(L.T("multiplayer.contacts.room_undelivered"));
+        }, Path.Combine(ContactsDir, "room-contact-seen.json"));
+        _roomContacts = room;
+        messenger.ContactReceiver = async (sender, message) => await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (!ShowPublicNetworks || !ReferenceEquals(_roomContacts, room) || _sessionCts is not { } session) return false;
+            // Process the request before acknowledging it. A reply waits for its own acknowledgement on the same
+            // message reader, so let it finish asynchronously while that reader handles the next frame.
+            _ = ReceiveAsync(sender, message, session.Token);
+            return true;
+        });
+
+        async Task ReceiveAsync(byte[] sender, MailMessage message, CancellationToken ct)
+        {
+            try { await room.ReceiveRoomContactAsync(sender, message, ChatName, ct); }
+            catch (Exception e) when (IsMailError(e)) { if (_roomContacts == room) MailFailed(e); }
+        }
+    }
+
+    private ContactPost? DeliveryForContact(byte[] key) =>
+        _roomContacts is not null && _messengerChat?.Roster.Any(p => p.PublicKey.AsSpan().SequenceEqual(key)) == true
+            ? _roomContacts : Post;
+
     public ObservableCollection<ContactItem> ContactList { get; } = [];
     public ObservableCollection<ContactRequestItem> ContactRequests { get; } = [];
     public bool HasContacts => ContactList.Count > 0;
@@ -181,6 +214,7 @@ public sealed partial class MultiplayerViewModel
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(IsHosting) or nameof(ShowPublicNetworks)) OnPropertyChanged(nameof(CanInviteContacts));
+            if (e.PropertyName == nameof(ShowPublicNetworks)) AddRoomFriendCommand.NotifyCanExecuteChanged();
             if (e.PropertyName == nameof(IsPublicConnected)) OnPublicConnectionChanged();
         };
         RefreshContacts();
@@ -190,6 +224,7 @@ public sealed partial class MultiplayerViewModel
     internal void RefreshContacts()
     {
         var book = Contacts;
+        AddRoomFriendCommand.NotifyCanExecuteChanged();
         ContactList.Clear();
         // One row per person: devices sharing a Jay account are grouped, the newest one names the person.
         var people = book.All.Where(c => c.Verified)
@@ -272,43 +307,61 @@ public sealed partial class MultiplayerViewModel
             SetStatus(StatusMessage.Warning("multiplayer.contacts.bad_code"));
             return;
         }
+        if (await RequestContactAsync(key)) ContactCodeInput = "";
+    }
+
+    private bool CanAddRoomFriend(OnlinePeerItem? peer) =>
+        ShowPublicNetworks && peer is not null && _roomContacts is not null && !peer.Entry.PublicKey.AsSpan().SequenceEqual(Identity.PublicKey)
+        && !Contacts.IsVerified(peer.Entry.PublicKey) && !Contacts.Pending.Any(p => p.PublicKey.AsSpan().SequenceEqual(peer.Entry.PublicKey));
+
+    [RelayCommand(CanExecute = nameof(CanAddRoomFriend))]
+    private async Task AddRoomFriendAsync(OnlinePeerItem? peer)
+    {
+        if (peer is null || !CanAddRoomFriend(peer)) return;
+        await RequestContactAsync(peer.Entry.PublicKey);
+    }
+
+    private async Task<bool> RequestContactAsync(byte[] key)
+    {
+        if (!ShowPublicNetworks) return false;
         if (key.AsSpan().SequenceEqual(Identity.PublicKey))
         {
             SetStatus(StatusMessage.Warning("multiplayer.contacts.is_me"));
-            return;
+            return false;
         }
         if (Contacts.IsVerified(key))
         {
             SetStatus(StatusMessage.Info("multiplayer.contacts.already"));
-            return;
+            return false;
         }
-        if (Post is not { } post)
+        if (DeliveryForContact(key) is not { } post)
         {
-            SetStatus(StatusMessage.Warning("multiplayer.contacts.needs_public"));
-            return;
+            SetStatus(StatusMessage.Warning("multiplayer.contacts.public_hint"));
+            return false;
         }
         try
         {
             if (await post.AddAsync(key, ChatName, default))
             {
-                ContactCodeInput = "";
                 SetStatus(StatusMessage.Success("multiplayer.contacts.hello_sent"));
+                return true;
             }
         }
         catch (Exception e) when (IsMailError(e))
         {
-            Contacts.Dismiss(key);
+            if (Contacts.Pending.Any(p => p.Step == ContactStep.WaitingForThem && p.PublicKey.AsSpan().SequenceEqual(key))) Contacts.Dismiss(key);
             MailFailed(e);
         }
+        return false;
     }
 
     [RelayCommand]
     private async Task AcceptContactAsync(ContactRequestItem? item)
     {
-        if (item is null) return;
-        if (Post is not { } post)
+        if (item is null || !ShowPublicNetworks) return;
+        if (DeliveryForContact(item.Pending.PublicKey) is not { } post)
         {
-            SetStatus(StatusMessage.Warning("multiplayer.contacts.needs_public"));
+            SetStatus(StatusMessage.Warning("multiplayer.contacts.public_hint"));
             return;
         }
         try { await post.AcceptAsync(item.Pending.PublicKey, ChatName, default); }
@@ -430,7 +483,7 @@ public sealed partial class MultiplayerViewModel
             }
             case "contact-compare":
                 Tab = MultiplayerTab.Settings;
-                Navigate?.Invoke("play/settings");
+                Navigate?.Invoke("play/settings#ContactsCard");
                 break;
             case "contact-invite":
                 if (_mailedInvites.Remove(key, out var invite) && handle.Choice == "join") _ = JoinMailedInviteAsync(invite);

@@ -105,6 +105,7 @@ public sealed partial class MultiplayerViewModel
                 ? (selected.Name, pixels) : null;
         _messenger = messenger;
         _messengerChat = chat;
+        StartRoomContacts(messenger);
         chat.RosterChanged += roster => Dispatcher.UIThread.Post(() => OnRoster(chat, roster));
         messenger.MessageReceived += m => Dispatcher.UIThread.Post(() =>
         {
@@ -143,6 +144,7 @@ public sealed partial class MultiplayerViewModel
         var messenger = _messenger;
         _roomSkinPeers.Clear();
         _service.RoomSkins.Clear();
+        _roomContacts = null;
         _messenger = null;
         _messengerChat = null;
         if (!keepPeers)

@@ -32,8 +32,14 @@ public sealed record SentMail(byte[] To, string Id, string Kind, DateTimeOffset 
 /// <item>Each message id is accepted once; mail older than the directory keeps it, or dated in the future, is ignored.</item>
 /// </list>
 /// </summary>
-public sealed class ContactPost(Func<X25519KeyPair> me, ContactBook book, RoomDirectoryClient directory, string seenPath, Func<DateTimeOffset>? clock = null)
+public sealed class ContactPost(Func<X25519KeyPair> me, ContactBook book, RoomDirectoryClient? directory, string seenPath, Func<DateTimeOffset>? clock = null)
 {
+    public delegate Task RoomDelivery(MailMessage message, CancellationToken ct);
+    private readonly RoomDelivery? _deliverInRoom;
+
+    public ContactPost(Func<X25519KeyPair> me, ContactBook book, RoomDelivery roomDelivery, string seenPath)
+        : this(me, book, (RoomDirectoryClient?)null, seenPath) => _deliverInRoom = roomDelivery;
+
     public const string SeenFileName = "mail-seen.json";
     public static readonly TimeSpan ReceiptGrace = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(10);
@@ -50,6 +56,13 @@ public sealed class ContactPost(Func<X25519KeyPair> me, ContactBook book, RoomDi
 
     public async Task SendAsync(ReadOnlyMemory<byte> to, MailMessage message, CancellationToken ct)
     {
+        if (_deliverInRoom is not null)
+        {
+            if (!message.IsContactExchange || !to.Span.SequenceEqual(message.To)) throw new InvalidOperationException("Invalid room contact message.");
+            await _deliverInRoom(message, ct);
+            return;
+        }
+        ArgumentNullException.ThrowIfNull(directory);
         var blob = SealedMail.Seal(me(), to.Span, message);
         await directory.PostMailAsync(SealedMail.MailboxId(to.Span, SealedMail.Day(_now())), blob, SealedMail.DropHash(message.DropToken), ct);
         if (message.Kind is MailKind.Invite)
@@ -114,6 +127,7 @@ public sealed class ContactPost(Func<X25519KeyPair> me, ContactBook book, RoomDi
     /// </summary>
     public async Task<IReadOnlyList<MailedInvite>> CheckAsync(string myName, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(directory);
         var identity = me();
         book.Me = identity.PublicKey;
         var boxes = SealedMail.MailboxesToCheck(identity.PublicKey, _now());
@@ -145,6 +159,16 @@ public sealed class ContactPost(Func<X25519KeyPair> me, ContactBook book, RoomDi
             }
         }
         return invites;
+    }
+
+    /// <summary>The room transport has authenticated the sender. Only contact handshakes belong on this route.</summary>
+    public async Task ReceiveRoomContactAsync(byte[] sender, MailMessage message, string myName, CancellationToken ct)
+    {
+        var key = me().PublicKey;
+        if (_deliverInRoom is null || !message.IsContactExchange || !key.AsSpan().SequenceEqual(message.To)
+            || key.AsSpan().SequenceEqual(sender) || !FirstTime(message)) return;
+        book.Me = key;
+        if (book.Receive(sender, message, myName) is { } reply) await _deliverInRoom(reply, ct);
     }
 
     private async Task TrySendAsync(byte[] to, MailMessage message, CancellationToken ct)

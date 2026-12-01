@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Amber.Core.Multiplayer;
+using Amber.Core.Multiplayer.Contacts;
 using Amber.Core.Multiplayer.Transport;
 
 namespace Amber.Core.Tests;
@@ -330,6 +331,67 @@ public sealed class PrivateMessengerTests : IDisposable
             await Task.Delay(50);
         }
         return condition();
+    }
+
+    [Fact]
+    public async Task HostAndGuestAddAndKeepEachOtherWithoutAPublicNetwork()
+    {
+        var room = HostRoom();
+        var guest = room.Table.Issue(_bob.PublicKey, "Bob");
+        await using var hub = new ChatHub(room.Host, 0);
+        await using var hostChat = new ChatClient(room.Host, "Host");
+        await using var guestChat = new ChatClient(GuestRoom(room, guest), "Bob");
+        await hostChat.ConnectAsync("127.0.0.1", hub.HostPort);
+        await guestChat.ConnectAsync("127.0.0.1", hub.Port);
+        Assert.True(await WaitAsync(() => hostChat.Roster.Count == 2 && guestChat.Roster.Count == 2));
+
+        PrivateMessenger Messenger(ChatClient chat, X25519KeyPair key, string name) =>
+            new(chat, key, fp => chat.Roster.FirstOrDefault(r => r.Fingerprint == fp)?.PublicKey, Path.Combine(_dir, name));
+        await using var host = Messenger(hostChat, _host, "host");
+        await using var bob = Messenger(guestChat, _bob, "bob");
+        var receives = new System.Collections.Concurrent.ConcurrentBag<Task>();
+        (ContactBook Book, ContactPost Post) Contacts(PrivateMessenger messenger, X25519KeyPair key, string name)
+        {
+            var book = new ContactBook(Path.Combine(_dir, name, ContactBook.FileName));
+            var post = new ContactPost(() => key, book, async (message, ct) =>
+                Assert.True(await messenger.SendRoomContactAsync(message, ct)), Path.Combine(_dir, name, "seen.json"));
+            messenger.ContactReceiver = (sender, message) =>
+            {
+                receives.Add(post.ReceiveRoomContactAsync(sender, message, name, CancellationToken.None));
+                return Task.FromResult(true);
+            };
+            return (book, post);
+        }
+
+        var (hostBook, hostPost) = Contacts(host, _host, "Host");
+        var (bobBook, bobPost) = Contacts(bob, _bob, "Bob");
+        Assert.True(await hostPost.AddAsync(_bob.PublicKey, "Host", CancellationToken.None));
+        Assert.Equal(ContactStep.AskingMe, Assert.Single(bobBook.Pending).Step);
+        Assert.False(bobBook.IsVerified(_host.PublicKey));
+        await bobPost.AcceptAsync(_host.PublicKey, "Bob", CancellationToken.None);
+        Assert.True(await WaitAsync(() => bobBook.Pending.Any(p => p.Step == ContactStep.Compare)));
+        await Task.WhenAll(receives);
+        var emojis = Assert.Single(hostBook.Pending).Sas;
+        Assert.Equal(4, emojis?.Length);
+        Assert.Equal(emojis, Assert.Single(bobBook.Pending).Sas);
+        Assert.False(hostBook.IsVerified(_bob.PublicKey));
+        Assert.NotNull(hostBook.Confirm(_bob.PublicKey));
+        Assert.NotNull(bobBook.Confirm(_host.PublicKey));
+        Assert.True(new ContactBook(Path.Combine(_dir, "Host", ContactBook.FileName)).IsVerified(_bob.PublicKey));
+        Assert.True(new ContactBook(Path.Combine(_dir, "Bob", ContactBook.FileName)).IsVerified(_host.PublicKey));
+    }
+
+    [Fact]
+    public async Task PeerWithoutRoomFriendSupportDoesNotAcknowledgeRequest()
+    {
+        var (alice, bob) = Pair();
+        await using var a = alice;
+        await using var b = bob;
+        var book = new ContactBook(Path.Combine(_dir, ContactBook.FileName));
+        var hello = book.StartAdd(_alice.PublicKey, _bob.PublicKey, "Alice");
+        Assert.NotNull(hello);
+        Assert.False(await alice.SendRoomContactAsync(hello, CancellationToken.None));
+        Assert.False(book.IsVerified(_bob.PublicKey));
     }
 
     [Fact]

@@ -131,6 +131,8 @@ public sealed record MailMessage(string Kind, byte[] Id, DateTimeOffset Sent, by
     public const int IdLength = 16;
     public const int TokenLength = 16;
 
+    public bool IsContactExchange => Kind is MailKind.Hello or MailKind.HelloReply or MailKind.HelloNonce;
+
     public string IdHex => Convert.ToHexStringLower(Id);
 
     public static MailMessage Create(string kind, ReadOnlySpan<byte> to, JsonObject body, DateTimeOffset now) =>

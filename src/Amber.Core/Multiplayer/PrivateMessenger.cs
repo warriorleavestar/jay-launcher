@@ -379,6 +379,9 @@ public sealed partial class PrivateMessenger : IAsyncDisposable
             var id = body["id"]?.GetValue<string>();
             switch (type)
             {
+                case "contact" or "contact-ack":
+                    await HandleRoomContactAsync(frame, type, id, body);
+                    break;
                 case "msg":
                     var text = RoomChat.Clean(body["text"]?.GetValue<string>(), MaxTextLength);
                     if (text.Length > 0) MessageReceived?.Invoke(new PrivateMessage(frame.FromFingerprint, frame.FromName, text, DateTimeOffset.UtcNow));

@@ -408,6 +408,8 @@
                     <SelectableTextBlock x:Name="PersonJayAccount" Text="{Binding SelectedPerson.JayAccount}" FontFamily="Consolas,Menlo,monospace" FontSize="12"
                                          TextWrapping="Wrap" IsVisible="{Binding SelectedPerson.HasJayAccount}" />
                     <WrapPanel ItemSpacing="6" LineSpacing="6">
+                      <Button x:Name="PersonAddFriendButton" Classes="small" Content="{l:T people.add}"
+                              Command="{Binding AddRoomFriendCommand}" CommandParameter="{Binding SelectedPerson.Online}" IsVisible="{Binding SelectedPerson.CanPrivate}" />
                       <Button x:Name="PersonChatButton" Classes="small" Content="{l:T multiplayer.people.chat}" Command="{Binding ChatWithCommand}" CommandParameter="{Binding SelectedPerson}" IsVisible="{Binding SelectedPerson.CanPrivate}" />
                       <Button x:Name="PersonTrustButton" Classes="small" Content="{l:T multiplayer.invite.trust}" Command="{Binding TrustPersonCommand}" CommandParameter="{Binding SelectedPerson}" IsVisible="{Binding SelectedPerson.CanTrust}" />
                       <TextBlock Classes="hint" Text="{l:T multiplayer.invite.trusted_badge}" VerticalAlignment="Center" IsVisible="{Binding SelectedPerson.IsTrusted}" />
@@ -1118,6 +1120,17 @@
             <StackPanel Spacing="8">
               <TextBlock Classes="h2" Text="{l:T multiplayer.contacts.title}" Margin="0" />
               <TextBlock Classes="hint" FontSize="12" TextWrapping="Wrap" Text="{l:T multiplayer.contacts.hint}" />
+              <ItemsControl ItemsSource="{Binding OnlinePeers}" IsVisible="{Binding HasOnlinePeers}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:OnlinePeerItem">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <Button Grid.Column="1" Classes="small" Content="{l:T people.add}"
+                              Command="{Binding $parent[ItemsControl].((vm:MultiplayerViewModel)DataContext).AddRoomFriendCommand}" CommandParameter="{Binding}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
               <TextBlock Text="{l:T multiplayer.contacts.my_code}" FontWeight="SemiBold" />
               <Grid ColumnDefinitions="*,Auto">
                 <SelectableTextBlock x:Name="MyContactCodeText" Text="{Binding MyContactCode}" FontFamily="Consolas,Menlo,monospace" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />

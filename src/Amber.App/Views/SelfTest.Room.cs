@@ -66,6 +66,7 @@ internal sealed partial class SelfTest
         vm.SelectedPerson = vm.People[1];
         await Task.Delay(200);
         Check("人：选中后显示安全码和按钮", Named<SelectableTextBlock>("PersonSafetyCode")?.Text == alexFingerprint
+            && Named<Button>("PersonAddFriendButton")?.IsEffectivelyVisible == true
             && Named<Button>("PersonChatButton")?.IsEffectivelyVisible == true && Named<Button>("PersonTrustButton")?.IsEffectivelyVisible == true
             && Named<Button>("PersonRemoveButton")?.IsEffectivelyVisible == true);
         Check("人：私聊转到私聊页签并选好人", Press(Named<Button>("PersonChatButton")) && vm.PrivateChatMode && vm.SelectedPeer?.Entry.Fingerprint == alexFingerprint);
