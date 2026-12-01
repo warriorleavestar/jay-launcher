@@ -63,3 +63,12 @@ CI 会用 Android Build Tools 的 `zipalign -P 16` 检查 APK，并逐个检查 
 1. 接入微软账号登录（复用 Amber.Core 的账号模块）。
 2. 支持 1.21.11 以外的版本。
 3. 在更多 Android 真机上完成从安装运行环境、安装版本、启动到进入服务器的端到端验证。
+
+
+### In-app preview updates
+
+Android preview 0.9.0 (build 97) and later use the [Android preview release channel](https://github.com/Frison-Krison/jay-android-preview) by default. Opening the launcher checks for a higher Android build number when automatic updates are enabled and due. Settings → About can check immediately. An explicit custom feed still takes precedence.
+
+Eligible builds must have a signed checksum list from the preview metadata signer. Before Android opens the installer, Jay verifies the package identity and APK signing certificate and checks that the package build matches the signed offer and exceeds the installed build. The preview channel has its own rollback state. Stable packages continue using the official trustees.
+
+Builds 95 and 96 still use the original official feed. Their in-app migration requires an APK named `Jay-android.apk` and a two-trustee signature over its checksum list, published as the latest upstream release. The migration reuses the tested preview APK.
