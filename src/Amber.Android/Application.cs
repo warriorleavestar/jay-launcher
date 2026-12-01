@@ -1,5 +1,6 @@
 using Android.App;
 using Android.Content;
+using Android.Content.PM;
 using Android.Runtime;
 using Amber.App.Services;
 using Amber.Core.Install;
