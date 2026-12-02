@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Amber.Core.Multiplayer;
+using Amber.Core.Localization;
 
 namespace Amber.Core.Tests;
 
@@ -139,7 +140,14 @@ public sealed class DirectHelloTests
     [Fact]
     public async Task StalePeersAreEvictedWhenFull()
     {
-        await using var host = new DirectBridge(DirectBridge.CreateSocket(), DirectTestKeys.Bridge, true, 1, _ => { }) { PeerTimeout = TimeSpan.FromSeconds(2) };
+        using var refused = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var refusedEndpoint = refused.Client.LocalEndPoint!;
+        var full = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = new DirectBridge(DirectBridge.CreateSocket(), DirectTestKeys.Bridge, true, 1, message =>
+        {
+            if (message == L.F("core.mp.punch.toomanypeers", refusedEndpoint, DirectBridge.MaxHostPeers))
+                full.TrySetResult();
+        }) { PeerTimeout = TimeSpan.FromSeconds(2) };
         var endpoint = new IPEndPoint(IPAddress.Loopback, host.SocketEndPoint.Port);
         var target = new[] { new Candidate(PathKind.Lan, endpoint) };
         var gone = new List<UdpClient>();
@@ -165,8 +173,10 @@ public sealed class DirectHelloTests
             Assert.Equal(DirectBridge.MaxHostPeers, original.Length);
             Assert.All(original, peer => Assert.NotNull(peer.Local));
             // 满了：再来的人收不到确认（不会以为连上了），原来的 32 个位子保持不变。
-            await using (var refused = new DirectBridge(DirectBridge.CreateSocket(), DirectTestKeys.Bridge, false, null, _ => { }))
-                Assert.Null(await refused.PunchAsync(target, NatKind.Cone, TimeSpan.FromSeconds(1.5)));
+            // A single attempt can be accounted for before expiring the old peers.
+            // A punch loop may have another retry in flight when the room is reopened.
+            await refused.SendAsync(host.Seal(probe, [0]), endpoint);
+            await full.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal(DirectBridge.MaxHostPeers, host.Peers.Count);
 
             // 旧客户端不回心跳，但保留端口到 finally，避免新客户端复用旧端口而被当作原连接。
@@ -176,6 +186,7 @@ public sealed class DirectHelloTests
             await using var late = new DirectBridge(DirectBridge.CreateSocket(), DirectTestKeys.Bridge, false, null, _ => { });
             Assert.NotNull(await late.PunchAsync(target, NatKind.Cone, TimeSpan.FromSeconds(5)));
             var replacement = Assert.Single(host.Peers);
+            Assert.Equal(0, refused.Available);
             Assert.Equal(late.SocketEndPoint.Port, replacement.Remote.Port);
             Assert.DoesNotContain(replacement, original);
             Assert.All(original, peer => Assert.True(peer.Local!.SafeHandle.IsClosed));

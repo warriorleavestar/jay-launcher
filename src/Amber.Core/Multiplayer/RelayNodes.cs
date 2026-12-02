@@ -1,5 +1,6 @@
 using Amber.Core.Localization;
 using System.Diagnostics;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -201,16 +202,15 @@ public static class RelayNodes
         if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u)) return (null, L.T("core.mp.nodes.invalidaddress"));
         if (u.Scheme is not "tcp") return (null, L.F("core.mp.nodes.unsupportedlatency", u.Scheme.ToUpperInvariant()));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        var budget = TimeSpan.FromSeconds(5);
+        var started = Stopwatch.StartNew();
+        timeout.CancelAfter(budget);
         try
         {
             // 先解析域名，免得把 DNS 时间算进延迟。
-            var addresses = await System.Net.Dns.GetHostAddressesAsync(u.Host, timeout.Token);
+            var addresses = await Dns.GetHostAddressesAsync(u.DnsSafeHost, timeout.Token);
             if (addresses.Length == 0) return (null, L.T("core.mp.nodes.noaddresses"));
-            using var client = new TcpClient(addresses[0].AddressFamily);
-            var watch = Stopwatch.StartNew();
-            await client.ConnectAsync(addresses[0], u.Port, timeout.Token);
-            return (watch.Elapsed.TotalMilliseconds, null);
+            return (await MeasureTcpAsync(addresses, u.Port, budget - started.Elapsed, timeout.Token), null);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -220,5 +220,30 @@ public static class RelayNodes
         {
             return (null, e.SocketErrorCode == SocketError.HostNotFound ? L.T("core.mp.nodes.dnsfailed") : L.T("core.mp.nodes.connectfailed") + e.Message);
         }
+    }
+
+    internal static async Task<double> MeasureTcpAsync(IPAddress[] addresses, int port, TimeSpan budget, CancellationToken ct)
+    {
+        var watch = Stopwatch.StartNew();
+        for (var i = 0; i < addresses.Length; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            int remaining = addresses.Length - i;
+            var timeLeft = budget - watch.Elapsed;
+            if (timeLeft <= TimeSpan.Zero) throw new OperationCanceledException(ct);
+            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            // Reserve time for later DNS answers when the first address silently drops traffic.
+            attempt.CancelAfter(timeLeft / remaining);
+            try
+            {
+                using var client = new TcpClient(addresses[i].AddressFamily);
+                var connect = Stopwatch.StartNew();
+                await client.ConnectAsync(addresses[i], port, attempt.Token);
+                return connect.Elapsed.TotalMilliseconds;
+            }
+            catch (SocketException) when (remaining > 1) { }
+            catch (OperationCanceledException) when (remaining > 1 && !ct.IsCancellationRequested) { }
+        }
+        throw new InvalidOperationException("Expected a nonempty DNS result.");
     }
 }

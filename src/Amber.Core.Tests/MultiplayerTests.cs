@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Amber.Core.Multiplayer;
 using Amber.Core.Localization;
 
@@ -289,18 +291,36 @@ public class RelayNodeTests
     [Fact]
     public async Task Probe_LocalListenerAndUdp()
     {
-        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-        var (ms, error) = await RelayNodes.ProbeAsync($"tcp://127.0.0.1:{port}");
-        Assert.NotNull(ms);
-        Assert.Null(error);
-        listener.Stop();
-        var (_, closed) = await RelayNodes.ProbeAsync($"tcp://127.0.0.1:{port}");
+        using var server = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        server.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        var endpoint = (IPEndPoint)server.LocalEndPoint!;
+        var url = $"tcp://{endpoint}";
+        // Keep the port bound during both checks so another listener cannot claim it.
+        var (closedMs, closed) = await RelayNodes.ProbeAsync(url);
+        Assert.Null(closedMs);
         Assert.NotNull(closed);
+
+        server.Listen(1);
+        var (ms, error) = await RelayNodes.ProbeAsync(url);
+        Assert.Null(error);
+        Assert.NotNull(ms);
         var (udpMs, udp) = await RelayNodes.ProbeAsync("udp://127.0.0.1:11010");
         Assert.Null(udpMs);
         Assert.Contains("UDP", udp);
+    }
+
+    [Fact]
+    public async Task ProbeTriesIPv4WhenTheFirstIPv6AddressIsUnreachable()
+    {
+        if (!Socket.OSSupportsIPv6 || !Socket.OSSupportsIPv4) return;
+        using var ipv6 = new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp);
+        ipv6.Bind(new IPEndPoint(IPAddress.IPv6Loopback, 0));
+        var port = ((IPEndPoint)ipv6.LocalEndPoint!).Port;
+        using var ipv4 = new TcpListener(IPAddress.Loopback, port);
+        ipv4.Start();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await RelayNodes.MeasureTcpAsync([IPAddress.IPv6Loopback, IPAddress.Loopback], port, TimeSpan.FromSeconds(3), timeout.Token);
+        using var accepted = await ipv4.AcceptTcpClientAsync(timeout.Token);
     }
 }
 

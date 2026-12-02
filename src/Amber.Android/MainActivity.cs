@@ -24,6 +24,15 @@ public sealed class MainActivity : AvaloniaMainActivity
     private const int InstallPermissionRequest = 3821;
     private TaskCompletionSource<bool>? _installPermission;
 
+    private GameConnection? _gameConnection;
+
+    private sealed class GameConnection(Type serviceType) : Java.Lang.Object, IServiceConnection
+    {
+        public Type ServiceType { get; } = serviceType;
+        public void OnServiceConnected(ComponentName? name, IBinder? service) { }
+        public void OnServiceDisconnected(ComponentName? name) { }
+    }
+
     private static bool HasRoomSkinClass(Stream agent)
     {
         using var archive = new System.IO.Compression.ZipArchive(agent);
@@ -74,12 +83,34 @@ public sealed class MainActivity : AvaloniaMainActivity
 
     private void UpdateGameNavigation()
     {
+        var game = FindGameTask(this);
+        var serviceType = game?.TaskInfo?.TopActivity?.ClassName switch
+        {
+            null => null,
+            "nz.work.minecraft.jay.JaySdlActivity" => typeof(SdlGameSessionService),
+            _ => typeof(GameSessionService)
+        };
+        if (_gameConnection?.ServiceType != serviceType) ReleaseGameConnection();
+        if (serviceType is not null && _gameConnection is null)
+        {
+            // The visible launcher lends its process priority to the running world. Otherwise
+            // Android's cached-app freezer can suspend the integrated server during room setup.
+            var connection = new GameConnection(serviceType);
+            if (BindService(new Intent(this, serviceType), connection, Bind.AutoCreate))
+                _gameConnection = connection;
+            else
+            {
+                UnbindService(connection);
+                connection.Dispose();
+            }
+        }
+
         if (Avalonia.Application.Current?.ApplicationLifetime is not
             Avalonia.Controls.ApplicationLifetimes.ISingleViewApplicationLifetime
             { MainView: Amber.App.Views.MobileLauncherView launcher }) return;
         var openMultiplayer = Intent?.Action == MultiplayerAction;
         if (openMultiplayer) Intent!.SetAction(null);
-        launcher.UpdateGameNavigation(FindGameTask(this) is null ? null : ResumeGame, openMultiplayer);
+        launcher.UpdateGameNavigation(game is null ? null : ResumeGame, openMultiplayer);
     }
 
     internal static ActivityManager.AppTask? FindGameTask(Context context)
@@ -107,6 +138,20 @@ public sealed class MainActivity : AvaloniaMainActivity
         LauncherUpdate.AndroidInstall = null;
         Amber.App.App.MobileTextInputFocusChanged = null;
         base.OnPause();
+    }
+
+    protected override void OnStop()
+    {
+        ReleaseGameConnection();
+        base.OnStop();
+    }
+
+    private void ReleaseGameConnection()
+    {
+        if (_gameConnection is not { } connection) return;
+        _gameConnection = null;
+        UnbindService(connection);
+        connection.Dispose();
     }
 
     private static void OnLauncherBackRequested(object? sender, AndroidBackRequestedEventArgs e)
