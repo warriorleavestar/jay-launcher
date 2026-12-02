@@ -81,7 +81,8 @@
       <_JayBootstrapSource>$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/AndroidGameBootstrap.java</_JayBootstrapSource>
     </PropertyGroup>
     <MakeDir Directories="$(_JayProbeClasses);$(BaseIntermediateOutputPath)jay-asm" />
-    <DownloadFile Condition="!Exists('$(JayTouchAsmJar)')" SourceUrl="https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.9.1/asm-9.9.1.jar" DestinationFolder="$(BaseIntermediateOutputPath)jay-asm" />
+    <DownloadFile Condition="!Exists('$(JayTouchAsmJar)')" SourceUrl="https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.9.1/asm-9.9.1.jar" ContinueOnError="WarnAndContinue" DestinationFolder="$(BaseIntermediateOutputPath)jay-asm" />
+    <DownloadFile Condition="!Exists('$(JayTouchAsmJar)')" SourceUrl="https://maven-central.storage-download.googleapis.com/maven2/org/ow2/asm/asm/9.9.1/asm-9.9.1.jar" DestinationFolder="$(BaseIntermediateOutputPath)jay-asm" />
     <VerifyFileHash File="$(JayTouchAsmJar)" Hash="6F3828A215C920059A5EFA2FB55C233D6C54EC5CADCA99CE1B1BDD10077C7DDD" Algorithm="SHA256" />
     <Exec Command="&quot;$(_JavaSdkDirectory)/bin/javac&quot; --release 8 -encoding UTF-8 -d &quot;$(_JayProbeClasses)&quot; &quot;$(_JayBootstrapSource)&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/TouchPick.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/SdlMenuBootstrap.java&quot;" />
     <Exec Command="&quot;$(_JavaSdkDirectory)/bin/javac&quot; --release 8 -cp &quot;$(JayTouchAsmJar)$(JayClassPathSeparator)$(_JayProbeClasses)&quot; -d &quot;$(_JayProbeClasses)&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/TouchPickAgent.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/PickTransformer.java&quot;" />
