@@ -410,11 +410,9 @@ public sealed class TunnelServer : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        lock (_bindGate)
-        {
-            _cts.Cancel();
-            _listener?.Stop();
-        }
+        // The accept loop owns the listener and stops it in its finally block.
+        // Stopping it here can race the first AcceptTcpClientAsync on the worker.
+        _cts.Cancel();
         try { await _loop; } catch (OperationCanceledException) { }
         _cts.Dispose();
     }
@@ -540,9 +538,12 @@ public sealed class TunnelClient : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _cts.Cancel();
-        _listener.Stop();
         try { await _loop; } catch (OperationCanceledException) { }
-        _cts.Dispose();
+        finally
+        {
+            _listener.Stop();
+            _cts.Dispose();
+        }
     }
 }
 
