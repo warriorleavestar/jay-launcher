@@ -120,6 +120,7 @@ internal static class AndroidEmbeddedGame
             "-Dorg.lwjgl.openal.libname=" + Path.Combine(nativeRoot, "libopenal.so"),
             "-Djay.gl.library=" + Path.Combine(nativeRoot, "libmobileglues.so"),
             "-Djay.minecraft.version=" + versionId,
+            "-Djay.minecraft.baseVersion=" + (version.Jar ?? versionId),
         };
 
         if (sdl)

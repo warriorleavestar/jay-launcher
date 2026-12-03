@@ -1132,6 +1132,7 @@
   "update.notice.title": "Jay {0} 新版出矣",
   "update.notice.body": "Jay 離線發版之鑰已署。汝今用 {0}，暇時往取頁更之。",
   "update.notice.body_no_page": "Jay 離線發版之鑰已署。汝今用 {0}。所設之更新處無 Jay 可證之取頁，請往汝所信之發布頁取之。",
+  "update.notice.critical": "此版有大疵，須更新。{0}",
   "update.notice.later": "後議",
   "update.notice.skip": "略此版",
   "update.notice.open_failed": "取頁不能啟：{0}",

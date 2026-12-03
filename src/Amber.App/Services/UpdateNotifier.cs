@@ -74,7 +74,7 @@ internal sealed class UpdateNotifier : IDisposable
         var notifier = new UpdateNotifier(service);
         DispatcherTimer.RunOnce(() =>
         {
-            _ = notifier.RunAsync();
+            _ = notifier.RunAsync(onStartup: true);
             var timer = new DispatcherTimer { Interval = Tick };
             timer.Tick += (_, _) => _ = notifier.RunAsync();
             timer.Start();
@@ -83,17 +83,17 @@ internal sealed class UpdateNotifier : IDisposable
     }
 
     /// <summary>The timer's entry: nothing a check throws may go unobserved or reach the UI thread.</summary>
-    private async Task RunAsync()
+    private async Task RunAsync(bool onStartup = false)
     {
-        try { await CheckIfDueAsync(); }
+        try { await CheckIfDueAsync(onStartup: onStartup); }
         catch (Exception e) { System.Diagnostics.Trace.WriteLine($"update check: {e.GetType().Name}: {e.Message}"); }
     }
 
     /// <summary>Runs the check when it is on and the polling interval has passed. Returns whether a notice was posted.</summary>
-    internal async Task<bool> CheckIfDueAsync(CancellationToken ct = default)
+    internal async Task<bool> CheckIfDueAsync(CancellationToken ct = default, bool onStartup = false)
     {
         var settings = _service.Settings;
-        if (_running || !settings.AutoUpdateCheck || !AutoUpdateCheck.IsDue(settings.LastUpdateCheck, _now())) return false;
+        if (_running || !settings.AutoUpdateCheck || !onStartup && !AutoUpdateCheck.IsDue(settings.LastUpdateCheck, _now())) return false;
         _running = true;
         var feed = AutoUpdateCheck.FeedFor(settings.UpdateFeedUrl);
         try
@@ -115,7 +115,7 @@ internal sealed class UpdateNotifier : IDisposable
                 Save();
             }
             if (update is not { IsVerified: true }) return false;
-            if (!AutoUpdateCheck.ShouldNotify(update.Info.Version, settings.SkippedUpdateVersion)) return false;
+            if (update.CriticalReason is null && !AutoUpdateCheck.ShouldNotify(update.Info.Version, settings.SkippedUpdateVersion)) return false;
             // The switch may have been turned off while the feed was answering.
             if (!settings.AutoUpdateCheck) return false;
             if (_offers.Values.Any(o => o.Update.Info.Version == update.Info.Version && o.Update.Check.Seq == update.Check.Seq)) return false;
@@ -143,11 +143,11 @@ internal sealed class UpdateNotifier : IDisposable
         bool install = LauncherUpdate.PackageFor(update) is not null;
         List<RequestChoice> choices = [];
         if (!install && page is not null) choices.Add(new("open", L.T("tools.update.open_page"), IsDefault: true));
-        choices.Add(new("later", L.T("update.notice.later"), IsDefault: install || page is null));
+        if (!install || update.CriticalReason is null) choices.Add(new("later", L.T("update.notice.later"), IsDefault: install || page is null));
         if (install) choices.Add(new("install", L.T("tools.update.install")));
-        choices.Add(new("skip", L.T("update.notice.skip")));
+        if (!install || update.CriticalReason is null) choices.Add(new("skip", L.T("update.notice.skip")));
         _service.Requests.Post(new RequestSpec(RequestKind, L.F("update.notice.title", version),
-            L.F(install ? "tools.update.ready" : page is null ? "update.notice.body_no_page" : "update.notice.body", UpdateChecker.CurrentVersion), choices, IsSafety: install, DedupeKey: key));
+            install && update.CriticalReason is { } reason ? L.F("update.notice.critical", reason) : L.F(install ? "tools.update.ready" : page is null ? "update.notice.body_no_page" : "update.notice.body", UpdateChecker.CurrentVersion), choices, IsSafety: install, DedupeKey: key));
     }
 
     private void OnResolved(RequestHandle request)
@@ -158,6 +158,9 @@ internal sealed class UpdateNotifier : IDisposable
         {
             case "install" when LauncherUpdate.PackageFor(offer.Update) is not null:
                 LauncherUpdate.Start(_service, offer.Update);
+                // Android may return from the system installer without replacing the package.
+                if (OperatingSystem.IsAndroid() && offer.Update.CriticalReason is not null)
+                    Offer(offer.Update, offer.Page);
                 break;
             case "open" when offer.Page is { } url && UpdateChecker.TryGetSafeUpdateUrl(url, out var uri):
                 if (_open(uri!.AbsoluteUri) is { } error)

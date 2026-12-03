@@ -1174,6 +1174,7 @@
   "update.notice.title": "Jay {0} 推出新版了",
   "update.notice.body": "Jay 的離線發版鑰匙簽過。你目前是 {0}，方便時到下載頁更新。",
   "update.notice.body_no_page": "Jay 的離線發版鑰匙簽過。你目前是 {0}。你填的更新位址沒有 Jay 能確認的下載頁，請到你信任的發布頁下載。",
+  "update.notice.critical": "必須更新以修復重大錯誤。{0}",
   "update.notice.later": "稍後再說",
   "update.notice.skip": "略過這個版本",
   "update.notice.open_failed": "無法開啟下載頁：{0}",

@@ -329,6 +329,7 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
 {
     private const int GlfwKeyEscape = 256;
     private const long LongPressDelayMs = 340;
+    private readonly global::Android.Graphics.Path _controlPath = new();
     private readonly Paint _fill = new() { AntiAlias = true, Color = Color.Argb(142, 48, 53, 59) };
     private readonly Paint _activeFill = new() { AntiAlias = true, Color = Color.Argb(218, 105, 112, 120) };
     private readonly Paint _buttonFace = new() { AntiAlias = false, Color = Color.Argb(168, 55, 59, 63) };
@@ -647,7 +648,8 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
     private void DrawDirectionGlyph(Canvas canvas, float x, float y, int dx, int dy, float size)
     {
         _glyph.SetStyle(Paint.Style.Fill);
-        var path = new global::Android.Graphics.Path();
+        var path = _controlPath;
+        path.Rewind();
         if (dx != 0)
         {
             path.MoveTo(x + dx * size * 0.72f, y);
@@ -898,7 +900,8 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
     {
         _glyph.SetStyle(Paint.Style.Stroke);
         _glyph.StrokeWidth = Math.Max(3, size * 0.12f);
-        var path = new global::Android.Graphics.Path();
+        var path = _controlPath;
+        path.Rewind();
         switch (action)
         {
             case TouchControlAction.Menu:
@@ -1030,7 +1033,8 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
 
     private void DrawChevron(Canvas canvas, float x, float y, float size)
     {
-        var path = new global::Android.Graphics.Path();
+        var path = _controlPath;
+        path.Rewind();
         var direction = Math.Sign(size);
         var reach = Math.Abs(size) * 0.50f;
         path.MoveTo(x - direction * reach, y - reach);
@@ -1437,7 +1441,8 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
 
     public void SetMovement(double x, double y)
     {
-        if (_touchMovement != (x, y)) PostInvalidateOnAnimation();
+        if (_touchMovement == (x, y)) return;
+        PostInvalidateOnAnimation();
         _touchMovement = (x, y);
         DispatchCombinedMovement();
     }

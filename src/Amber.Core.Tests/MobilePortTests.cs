@@ -637,8 +637,9 @@ public sealed class MobilePortTests
 
         Assert.Contains("windowGuiScale = optionalMethod(windowType, \"getGuiScale\")", bootstrap,
             StringComparison.Ordinal);
-        Assert.Equal(2, bootstrap.Split(
-            "windowGuiScale = optionalMethod(windowType, \"s\")", StringSplitOptions.None).Length - 1);
+        Assert.Contains("windowGuiScale = optionalMethod(windowType, \"s\")", bootstrap, StringComparison.Ordinal);
+        Assert.Contains("windowGuiScale = optionalMethod(windowType, intermediary ? \"method_4495\" : \"s\")",
+            bootstrap, StringComparison.Ordinal);
         Assert.Contains("windowGuiScale.invoke(liveWindow)", bootstrap, StringComparison.Ordinal);
         Assert.Contains("if (liveWindow != null && windowGuiScale != null)", bootstrap,
             StringComparison.Ordinal);

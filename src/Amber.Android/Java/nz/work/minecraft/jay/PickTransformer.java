@@ -13,10 +13,12 @@ public final class PickTransformer implements ClassFileTransformer {
 
     public byte[] transform(ClassLoader loader, String name, Class<?> type, ProtectionDomain domain, byte[] bytes) {
         if (name == null) return null;
+        boolean intermediary = name.equals("net/minecraft/class_1297") || name.equals("net/minecraft/class_310");
+        if (intermediary && !"1.20.1".equals(System.getProperty("jay.minecraft.baseVersion"))) return null;
         final boolean entity;
         switch (name) {
-            case "net/minecraft/world/entity/Entity": case "bfj": case "cgk": entity = true; break;
-            case "net/minecraft/client/Minecraft": case "enn": case "gfj": entity = false; break;
+            case "net/minecraft/world/entity/Entity": case "net/minecraft/class_1297": case "bfj": case "cgk": entity = true; break;
+            case "net/minecraft/client/Minecraft": case "net/minecraft/class_310": case "enn": case "gfj": entity = false; break;
             default: return null;
         }
         ClassReader reader = new ClassReader(bytes);
@@ -26,8 +28,8 @@ public final class PickTransformer implements ClassFileTransformer {
             @Override public MethodVisitor visitMethod(int flags, String method, String desc, String signature, String[] exceptions) {
                 MethodVisitor mv = super.visitMethod(flags, method, desc, signature, exceptions);
                 if (entity) {
-                    String vector = name.equals("bfj") ? "eei" : name.equals("cgk") ? "ftm" : "net/minecraft/world/phys/Vec3";
-                    String view = name.equals("bfj") ? "f" : name.equals("cgk") ? "h" : "getViewVector";
+                    String vector = intermediary ? "net/minecraft/class_243" : name.equals("bfj") ? "eei" : name.equals("cgk") ? "ftm" : "net/minecraft/world/phys/Vec3";
+                    String view = intermediary ? "method_5828" : name.equals("bfj") ? "f" : name.equals("cgk") ? "h" : "getViewVector";
                     if (!method.equals(view) || !desc.equals("(F)L" + vector + ";")) return mv;
                     return new MethodVisitor(api, mv) {
                         @Override public void visitInsn(int op) {
@@ -41,9 +43,9 @@ public final class PickTransformer implements ClassFileTransformer {
                         }
                     };
                 }
-                String start = name.equals("enn") ? "bj" : name.equals("gfj") ? "bu" : "startAttack";
-                String hold = name.equals("enn") ? "g" : name.equals("gfj") ? "e" : "continueAttack";
-                String hit = name.equals("enn") ? "w" : name.equals("gfj") ? "u" : "hitResult";
+                String start = intermediary ? "method_1536" : name.equals("enn") ? "bj" : name.equals("gfj") ? "bu" : "startAttack";
+                String hold = intermediary ? "method_1590" : name.equals("enn") ? "g" : name.equals("gfj") ? "e" : "continueAttack";
+                String hit = intermediary ? "field_1765" : name.equals("enn") ? "w" : name.equals("gfj") ? "u" : "hitResult";
                 if (!(method.equals(start) && desc.equals("()Z") || method.equals(hold) && desc.equals("(Z)V"))) return mv;
                 return new MethodVisitor(api, mv) {
                     @Override public void visitFieldInsn(int op, String owner, String field, String fieldDesc) {

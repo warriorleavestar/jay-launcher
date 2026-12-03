@@ -45,7 +45,7 @@
   </UserControl.Styles>
 
   <Grid x:Name="ShellGrid" ColumnDefinitions="220,*" Background="{DynamicResource PageBg}">
-    <Border Classes="sidebar" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0">
+    <Border IsEnabled="{Binding !Activity.HasUpdatePrompt}" Classes="sidebar" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0">
       <Grid RowDefinitions="Auto,*,Auto" Margin="10">
         <Button Classes="ghost mobile-sidebar-button" Command="{Binding Shell.GoSectionCommand}" CommandParameter="library"
                 HorizontalContentAlignment="Left" Padding="10,8">
@@ -96,7 +96,7 @@
       </Grid>
     </Border>
 
-    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*">
+    <Grid IsEnabled="{Binding !Activity.HasUpdatePrompt}" Grid.Column="1" RowDefinitions="Auto,Auto,*">
       <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="14,10">
         <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
           <Button Classes="ghost icon-only" Command="{Binding Shell.BackCommand}" IsEnabled="{Binding Shell.CanGoBack}">
@@ -141,6 +141,11 @@
           </ItemsControl>
         </ScrollViewer>
       </Grid>
+    </Border>
+    <Border Grid.ColumnSpan="2" Background="{DynamicResource Overlay}" IsVisible="{Binding Activity.HasUpdatePrompt}">
+      <Border Classes="card" Margin="16" MaxWidth="520" Padding="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <ContentControl x:Name="MobileUpdatePrompt" Content="{Binding Activity.UpdatePrompt}" />
+      </Border>
     </Border>
   </Grid>
 </UserControl>

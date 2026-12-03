@@ -256,7 +256,11 @@ public sealed partial class InstanceViewModel : PageViewModel, ISnapshotDemo
         var keep = IsCurrent || IsBusy ? SelectedId : null;
         Instances.Clear();
         foreach (var v in _service.InstalledVersions()) Instances.Add(v);
-        SelectedId = keep is not null && Instances.Contains(keep) ? keep : _service.CurrentOr(Instances, Instances.FirstOrDefault());
+        var next = keep is not null && Instances.Contains(keep) ? keep : _service.CurrentOr(Instances, Instances.FirstOrDefault());
+        if (next is not null && next == SelectedId && Current is null)
+            LoadSelectedInstance(next);
+        else
+            SelectedId = next;
     }
 
     protected override void OnBecameCurrent()
@@ -282,7 +286,11 @@ public sealed partial class InstanceViewModel : PageViewModel, ISnapshotDemo
     partial void OnSelectedIdChanged(string? oldValue, string? newValue)
     {
         if (oldValue is not null && Current?.Id == oldValue) _lastTab[oldValue] = TabIndex;
-        var value = newValue;
+        LoadSelectedInstance(newValue);
+    }
+
+    private void LoadSelectedInstance(string? value)
+    {
         _service.SetCurrentInstance(value);
         _loadedTabs.Clear();
         Current = null;

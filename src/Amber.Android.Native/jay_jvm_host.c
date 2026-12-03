@@ -327,6 +327,21 @@ int jay_jvm_run_main(JNIEnv *env, const char *class_name, int argc, const char *
     return jay_capture_exception(env, "CallStaticVoidMethod(main)") == 0 ? JNI_OK : JNI_ERR;
 }
 
+// Reuse the HotSpot attachment for repeated Android UI-thread input. Threads that
+// already belong to the JVM are never detached by the bridge.
+static pthread_key_t g_input_thread_key;
+static pthread_once_t g_input_thread_once = PTHREAD_ONCE_INIT;
+static int g_input_key_available;
+
+static void jay_detach_input_thread(void *value) {
+    JavaVM *vm = value;
+    (*vm)->DetachCurrentThread(vm);
+}
+
+static void jay_create_input_thread_key(void) {
+    g_input_key_available = pthread_key_create(&g_input_thread_key, jay_detach_input_thread) == 0;
+}
+
 static JNIEnv *jay_input_environment(int *attached) {
     *attached = 0;
     if (!atomic_load(&g_input_bridge_ready) || g_vm == NULL || g_input_bridge_class == NULL) return NULL;
@@ -334,9 +349,10 @@ static JNIEnv *jay_input_environment(int *attached) {
     jint result = (*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_6);
     if (result == JNI_OK) return env;
     if (result != JNI_EDETACHED ||
-        (*g_vm)->AttachCurrentThread(g_vm, &env, NULL) != JNI_OK)
+        (*g_vm)->AttachCurrentThreadAsDaemon(g_vm, &env, NULL) != JNI_OK)
         return NULL;
-    *attached = 1;
+    pthread_once(&g_input_thread_once, jay_create_input_thread_key);
+    *attached = !g_input_key_available || pthread_setspecific(g_input_thread_key, g_vm) != 0;
     return env;
 }
 

@@ -14,6 +14,7 @@ namespace Amber.Core.Launch;
 public sealed record VerifiedUpdate(UpdateInfo Info, ReleaseCheck Check, IReadOnlyDictionary<string, string> Sums, IReadOnlyDictionary<string, Uri> Assets)
 {
     public bool IsVerified => Check.IsValid;
+    public string? CriticalReason { get; init; }
     public int? AndroidPreviewBuild { get; init; }
 }
 
@@ -138,7 +139,20 @@ public sealed class UpdateCheck(HttpClient http, string dataDir, TrustList? trus
             return new(info, new(ReleaseVerdict.Malformed, tag, check.Seq), empty, assets);
         if (!Remember(check.Seq)) return new(info, new(ReleaseVerdict.Rollback, tag, check.Seq), empty, assets);
         RememberChain(check.ChainSeq, check.ChainHash);
-        return new(info, check, ReleaseSignature.ParseSums(Encoding.UTF8.GetString(sums)), assets) { AndroidPreviewBuild = previewBuild };
+        var hashes = ReleaseSignature.ParseSums(Encoding.UTF8.GetString(sums));
+        const string notice = "critical-update.txt";
+        string? reason = null;
+        if (hashes.TryGetValue(notice, out var digest))
+        {
+            if (!assets.TryGetValue(notice, out var reasonUrl)) throw new InvalidDataException(L.T("tools.update.verdict.notlisted"));
+            var bytes = await GetAsync(reasonUrl, 2048, ct);
+            if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != digest)
+                throw new InvalidDataException(L.T("tools.update.verdict.hashmismatch"));
+            reason = Encoding.UTF8.GetString(bytes).Trim();
+            if (reason.Length is 0 or > 400 || reason.Any(char.IsControl))
+                throw new InvalidDataException(L.T("tools.update.verdict.malformed"));
+        }
+        return new(info, check, hashes, assets) { AndroidPreviewBuild = previewBuild, CriticalReason = reason };
     }
 
     /// <summary>

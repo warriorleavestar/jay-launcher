@@ -467,7 +467,9 @@ public sealed partial class HomeViewModel : PageViewModel
 
     /// <summary>主按钮：缺什么去补什么；准备中是取消，运行中是退出游戏。</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task PrimaryAsync()
+    private Task PrimaryAsync() => PrimaryForAsync(SelectedVersion);
+
+    internal async Task PrimaryForAsync(string? versionId)
     {
         if (Latest is { } run)
         {
@@ -486,8 +488,13 @@ public sealed partial class HomeViewModel : PageViewModel
             NavigateToAccounts?.Invoke();
             return;
         }
-        if (SelectedVersion is not { } id)
+        if (versionId is not { } id)
         {
+            if (Amber.App.App.MobileLaunchRequested is not null)
+            {
+                NavigateToNewInstance?.Invoke();
+                return;
+            }
             // Fast path from the Library: install the latest release here and surface it in the inline task card.
             // "New instance" remains available when an older version, loader or mods need to be chosen.
             if (Onboarding.LatestRelease is { } latest)
@@ -592,6 +599,11 @@ public sealed partial class HomeViewModel : PageViewModel
         }
         if (SelectedAccount is not { } account)
         {
+            if (Amber.App.App.MobileLaunchRequested is not null)
+            {
+                NavigateToAccounts?.Invoke();
+                return;
+            }
             Toasts.WithAction(L.T("home.status.account_required"), L.T("home.button.need_account"), () => NavigateToAccounts?.Invoke(),
                 Avalonia.Controls.Notifications.NotificationType.Warning);
             return;
@@ -610,18 +622,19 @@ public sealed partial class HomeViewModel : PageViewModel
             // TaskCenter.Track deduplicates only the progress card; it deliberately does not
             // suppress the caller's operation. Guard the operation itself so a second tap cannot
             // download into the same runtime/game folders or start another embedded JVM.
+            using var mobileCts = new CancellationTokenSource();
             if (Interlocked.CompareExchange(ref _mobileLaunchInProgress, 1, 0) != 0)
             {
                 Toasts.Show(L.T("home.status.preparing_other"), Avalonia.Controls.Notifications.NotificationType.Warning);
                 return;
             }
-            var mobileContext = request.ExpectedContext ?? _service.Context;
-            var mobileSettings = _service.EffectiveSettings(mobileContext, id);
-            using var mobileCts = new CancellationTokenSource();
-            var mobileTask = _service.Tasks.Track("install", L.F("activity.kind.install", id),
-                () => mobileCts.Cancel(), $"android-launch:{id}");
+            Amber.Core.Activity.TaskHandle? mobileTask = null;
             try
             {
+                var mobileContext = request.ExpectedContext ?? _service.Context;
+                mobileTask = _service.Tasks.Track("install", L.F("activity.kind.install", id),
+                    () => mobileCts.Cancel(), $"android-launch:{id}");
+                var mobileSettings = _service.EffectiveSettings(mobileContext, id);
                 mobileTask.Report(null, L.T("mobile.game.preserving_worlds"));
                 await Task.Run(() => _service.PreserveLegacyAndroidWorlds(mobileContext, mobileCts.Token), mobileCts.Token);
                 var login = await _service.Accounts.ResolveAsync(account, mobileCts.Token);
@@ -642,13 +655,14 @@ public sealed partial class HomeViewModel : PageViewModel
             }
             catch (OperationCanceledException) when (mobileCts.IsCancellationRequested)
             {
-                mobileTask.Cancelled();
+                mobileTask?.Cancelled();
             }
             catch (Exception e) when (e is IOException or InvalidDataException or HttpRequestException
                                        or UnauthorizedAccessException or ArgumentException or InvalidOperationException
                                        or LoginRequiredException or System.Text.Json.JsonException)
             {
-                mobileTask.Fail(e.Message);
+                mobileTask?.Fail(e.Message);
+                Toasts.Show(e.Message, Avalonia.Controls.Notifications.NotificationType.Error);
                 SetStatus(StatusMessage.Error("common.raw", e.Message));
             }
             finally

@@ -364,10 +364,11 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     /// <summary>Ctrl+Enter / Enter on the continue card: the start page's primary action for the continue instance.</summary>
     [RelayCommand]
-    private void PlayContinue()
+    private async Task PlayContinue()
     {
-        if (Continue is { } c && _service.CurrentInstance != c.Id) _service.SetCurrentInstance(c.Id);
-        if (_home.PrimaryCommand.CanExecute(null)) _home.PrimaryCommand.Execute(null);
+        if (Continue is not { } card) return;
+        _service.SetCurrentInstance(card.Id);
+        await _home.PrimaryForAsync(card.Id);
     }
 
     internal static string LoaderName(string? loader) => loader switch
