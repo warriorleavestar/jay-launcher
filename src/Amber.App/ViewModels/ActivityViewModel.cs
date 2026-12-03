@@ -281,6 +281,8 @@ public sealed partial class ActivityViewModel : ObservableObject
     [ObservableProperty] public partial bool RequestsExpanded { get; set; }
 
     public RequestItem? FirstRequest => Requests.FirstOrDefault();
+    public RequestItem? UpdatePrompt => Requests.FirstOrDefault(r => r.Handle.Spec.Kind == UpdateNotifier.RequestKind);
+    public bool HasUpdatePrompt => UpdatePrompt is not null;
     public bool HasRequests => Requests.Count > 0;
     public bool HasMoreRequests => Requests.Count > 1;
     public string MoreRequestsText => L.F("activity.request.more", Requests.Count);
@@ -301,6 +303,8 @@ public sealed partial class ActivityViewModel : ObservableObject
         foreach (var r in pending) Requests.Add(new RequestItem(_service.Requests, r));
         if (Requests.Count <= 1) RequestsExpanded = false;
         OnPropertyChanged(nameof(FirstRequest));
+        OnPropertyChanged(nameof(UpdatePrompt));
+        OnPropertyChanged(nameof(HasUpdatePrompt));
         OnPropertyChanged(nameof(HasRequests));
         OnPropertyChanged(nameof(HasMoreRequests));
         OnPropertyChanged(nameof(MoreRequestsText));

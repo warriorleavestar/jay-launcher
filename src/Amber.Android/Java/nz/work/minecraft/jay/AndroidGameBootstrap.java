@@ -15,6 +15,8 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.StringJoiner;
+import java.io.File;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -78,6 +80,7 @@ public final class AndroidGameBootstrap {
     private static Object pickupAllClickType;
     private static boolean inputBridgeReady;
     private static boolean inputBridgeFailed;
+    private static volatile Thread fabricMainThread;
     private static boolean inputDispatchErrorLogged;
     private static volatile int lastGuiScale;
 
@@ -182,16 +185,23 @@ public final class AndroidGameBootstrap {
         if (inputBridgeFailed) return false;
         try {
             String bridgeKind;
-            try {
-                prepareNamedInputBridge();
-                bridgeKind = "named";
-            } catch (ClassNotFoundException unavailable) {
+            if (fabricMainThread != null) {
+                ClassLoader loader = fabricMainThread.getContextClassLoader();
+                if (loader == AndroidGameBootstrap.class.getClassLoader()) return false;
+                prepareLegacy1201InputBridge(loader, true);
+                bridgeKind = "fabric-intermediary-1.20.1";
+            } else {
                 try {
-                    prepareLegacyInputBridge();
-                    bridgeKind = "legacy";
-                } catch (ClassNotFoundException olderClient) {
-                    prepareLegacy1201InputBridge();
-                    bridgeKind = "legacy-1.20.1";
+                    prepareNamedInputBridge();
+                    bridgeKind = "named";
+                } catch (ClassNotFoundException unavailable) {
+                    try {
+                        prepareLegacyInputBridge();
+                        bridgeKind = "legacy";
+                    } catch (ClassNotFoundException olderClient) {
+                        prepareLegacy1201InputBridge(AndroidGameBootstrap.class.getClassLoader(), false);
+                        bridgeKind = "legacy-1.20.1";
+                    }
                 }
             }
             Object liveMinecraft = minecraft();
@@ -534,57 +544,51 @@ public final class AndroidGameBootstrap {
     }
 
     /** Official Mojang 1.20.1 client mappings (1.20.1-20230612.114412). */
-    private static void prepareLegacy1201InputBridge() throws ReflectiveOperationException {
-            Class<?> minecraftType = Class.forName("enn");
-            prepareGameplayState(minecraftType, "r", "f", "i", "h", "c");
-            prepareMiningMesh(minecraftType, "d", "f", "D", "a", "c");
-            Class<?> mouseType = Class.forName("eno");
-            Class<?> keyboardType = Class.forName("enm");
-            Class<?> windowType = Class.forName("ehn");
+    private static void prepareLegacy1201InputBridge(ClassLoader loader, boolean intermediary) throws ReflectiveOperationException {
+            Class<?> minecraftType = Class.forName(intermediary ? "net.minecraft.class_310" : "enn", false, loader);
+            prepareGameplayState(minecraftType, intermediary ? "field_1761" : "r", intermediary ? "field_3715" : "f", intermediary ? "field_3717" : "i", intermediary ? "field_3716" : "h", intermediary ? "method_20539" : "c");
+            prepareMiningMesh(minecraftType, intermediary ? "field_3714" : "d", intermediary ? "field_1769" : "f", intermediary ? "field_4112" : "D", intermediary ? "method_3323" : "a", intermediary ? "field_4459" : "c");
+            Class<?> mouseType = Class.forName(intermediary ? "net.minecraft.class_312" : "eno", false, loader);
+            Class<?> keyboardType = Class.forName(intermediary ? "net.minecraft.class_309" : "enm", false, loader);
+            Class<?> windowType = Class.forName(intermediary ? "net.minecraft.class_1041" : "ehn", false, loader);
 
-            minecraftInstance = accessible(minecraftType.getDeclaredField("F"));
-            minecraftMouse = accessible(minecraftType.getDeclaredField("n"));
-            minecraftKeyboard = accessible(minecraftType.getDeclaredField("o"));
-            minecraftWindow = accessible(minecraftType.getDeclaredField("Q"));
-            minecraftScreen = accessible(minecraftType.getDeclaredField("z"));
-            minecraftHitResult = accessible(minecraftType.getDeclaredField("w"));
-            mouseX = accessible(mouseType.getDeclaredField("e"));
-            mouseY = accessible(mouseType.getDeclaredField("f"));
-            windowHandle = accessible(windowType.getDeclaredMethod("i"));
-            windowWidth = accessible(windowType.getDeclaredMethod("m"));
-            windowHeight = accessible(windowType.getDeclaredMethod("n"));
-            windowGuiScale = optionalMethod(windowType, "s");
-            mouseMove = accessible(mouseType.getDeclaredMethod(
-                "b", long.class, double.class, double.class));
-            mouseButton = accessible(mouseType.getDeclaredMethod(
-                "a", long.class, int.class, int.class, int.class));
+            minecraftInstance = accessible(minecraftType.getDeclaredField(intermediary ? "field_1700" : "F"));
+            minecraftMouse = accessible(minecraftType.getDeclaredField(intermediary ? "field_1729" : "n"));
+            minecraftKeyboard = accessible(minecraftType.getDeclaredField(intermediary ? "field_1774" : "o"));
+            minecraftWindow = accessible(minecraftType.getDeclaredField(intermediary ? "field_1704" : "Q"));
+            minecraftScreen = accessible(minecraftType.getDeclaredField(intermediary ? "field_1755" : "z"));
+            minecraftHitResult = accessible(minecraftType.getDeclaredField(intermediary ? "field_1765" : "w"));
+            mouseX = accessible(mouseType.getDeclaredField(intermediary ? "field_1795" : "e"));
+            mouseY = accessible(mouseType.getDeclaredField(intermediary ? "field_1794" : "f"));
+            windowHandle = accessible(windowType.getDeclaredMethod(intermediary ? "method_4490" : "i"));
+            windowWidth = accessible(windowType.getDeclaredMethod(intermediary ? "method_4480" : "m"));
+            windowHeight = accessible(windowType.getDeclaredMethod(intermediary ? "method_4507" : "n"));
+            windowGuiScale = optionalMethod(windowType, intermediary ? "method_4495" : "s");
+            mouseMove = accessible(mouseType.getDeclaredMethod(intermediary ? "method_1600" : "b", long.class, double.class, double.class));
+            mouseButton = accessible(mouseType.getDeclaredMethod(intermediary ? "method_1601" : "a", long.class, int.class, int.class, int.class));
             legacyIntegerMouseButtons = true;
-            mouseScroll = accessible(mouseType.getDeclaredMethod(
-                "a", long.class, double.class, double.class));
-            keyboardKey = accessible(keyboardType.getDeclaredMethod(
-                "a", long.class, int.class, int.class, int.class, int.class));
-            keyboardChar = accessible(keyboardType.getDeclaredMethod(
-                "a", long.class, int.class, int.class));
-            startAttack = accessible(minecraftType.getDeclaredMethod("bj"));
-            startUseItem = accessible(minecraftType.getDeclaredMethod("bs"));
-            blockHitType = Class.forName("eee");
-            Class<?> screenType = Class.forName("euq");
-            Class<?> eventHandlerType = Class.forName("eqr");
-            containerScreenType = Class.forName("evp");
-            Class<?> slotType = Class.forName("ccx");
-            Class<?> itemStackType = Class.forName("cfz");
-            Class<?> clickType = Class.forName("cbo");
-            screenWidth = accessible(screenType.getDeclaredField("g"));
-            screenHeight = accessible(screenType.getDeclaredField("h"));
-            screenFocused = accessible(eventHandlerType.getDeclaredField("a"));
+            mouseScroll = accessible(mouseType.getDeclaredMethod(intermediary ? "method_1598" : "a", long.class, double.class, double.class));
+            keyboardKey = accessible(keyboardType.getDeclaredMethod(intermediary ? "method_1466" : "a", long.class, int.class, int.class, int.class, int.class));
+            keyboardChar = accessible(keyboardType.getDeclaredMethod(intermediary ? "method_1457" : "a", long.class, int.class, int.class));
+            startAttack = accessible(minecraftType.getDeclaredMethod(intermediary ? "method_1536" : "bj"));
+            startUseItem = accessible(minecraftType.getDeclaredMethod(intermediary ? "method_1583" : "bs"));
+            blockHitType = Class.forName(intermediary ? "net.minecraft.class_3965" : "eee", false, loader);
+            Class<?> screenType = Class.forName(intermediary ? "net.minecraft.class_437" : "euq", false, loader);
+            Class<?> eventHandlerType = Class.forName(intermediary ? "net.minecraft.class_362" : "eqr", false, loader);
+            containerScreenType = Class.forName(intermediary ? "net.minecraft.class_465" : "evp", false, loader);
+            Class<?> slotType = Class.forName(intermediary ? "net.minecraft.class_1735" : "ccx", false, loader);
+            Class<?> itemStackType = Class.forName(intermediary ? "net.minecraft.class_1799" : "cfz", false, loader);
+            Class<?> clickType = Class.forName(intermediary ? "net.minecraft.class_1713" : "cbo", false, loader);
+            screenWidth = accessible(screenType.getDeclaredField(intermediary ? "field_22789" : "g"));
+            screenHeight = accessible(screenType.getDeclaredField(intermediary ? "field_22790" : "h"));
+            screenFocused = accessible(eventHandlerType.getDeclaredField(intermediary ? "field_22780" : "a"));
             containerHoveredSlot = slotAtMethod(containerScreenType, slotType);
-            containerSlotClicked = accessible(containerScreenType.getDeclaredMethod(
-                "a", slotType, int.class, int.class, clickType));
-            slotId = accessible(slotType.getDeclaredField("a"));
-            slotGetItem = accessible(slotType.getDeclaredMethod("e"));
-            itemStackCount = accessible(itemStackType.getDeclaredField("s"));
-            pickupClickType = accessible(clickType.getDeclaredField("a")).get(null);
-            pickupAllClickType = accessible(clickType.getDeclaredField("g")).get(null);
+            containerSlotClicked = accessible(containerScreenType.getDeclaredMethod(intermediary ? "method_2383" : "a", slotType, int.class, int.class, clickType));
+            slotId = accessible(slotType.getDeclaredField(intermediary ? "field_7875" : "a"));
+            slotGetItem = accessible(slotType.getDeclaredMethod(intermediary ? "method_7677" : "e"));
+            itemStackCount = accessible(itemStackType.getDeclaredField(intermediary ? "field_8031" : "s"));
+            pickupClickType = accessible(clickType.getDeclaredField(intermediary ? "field_7790" : "a")).get(null);
+            pickupAllClickType = accessible(clickType.getDeclaredField(intermediary ? "field_7793" : "g")).get(null);
     }
 
     private static <T extends java.lang.reflect.AccessibleObject> T accessible(T value) {
@@ -1170,6 +1174,20 @@ public final class AndroidGameBootstrap {
 
     private static void run(String[] args) throws Exception {
         if (args.length == 0) throw new IllegalArgumentException("Minecraft main class is missing");
+        if (args[0].startsWith("net.fabricmc.") && args[0].endsWith(".KnotClient")) {
+            if ("1.20.1".equals(System.getProperty("jay.minecraft.baseVersion")))
+                fabricMainThread = Thread.currentThread();
+            // Knot must share the parent's LWJGL classes. A second copy tries to load
+            // the same JNI library and also loses the OpenGL provider installed below.
+            StringJoiner libraries = new StringJoiner(File.pathSeparator);
+            String previous = System.getProperty("fabric.systemLibraries", "");
+            if (!previous.isEmpty()) libraries.add(previous);
+            for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
+                if (entry.contains("/org/lwjgl/") || entry.endsWith("/jay-runtime-probe.jar"))
+                    libraries.add(entry);
+            }
+            System.setProperty("fabric.systemLibraries", libraries.toString());
+        }
         System.setProperty("org.lwjgl.opengl.explicitInit", "true");
 
         String lwjglPath = System.getProperty("org.lwjgl.libname");

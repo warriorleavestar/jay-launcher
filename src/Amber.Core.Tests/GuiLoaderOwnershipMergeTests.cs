@@ -33,6 +33,53 @@ public sealed class GuiLoaderOwnershipMergeTests : IDisposable
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
     }
 
+    [Fact]
+    public void SearchingAndInstallingVanillaOnlyCreatesTheChosenInstance()
+    {
+        UiTestThread.Run(() =>
+        {
+            using var service = new LauncherService(new AppSettings
+            {
+                GameDirectory = Path.Combine(_root, "game"),
+                SavePathForTest = Path.Combine(_root, "settings.json"),
+            });
+            using var http = new HttpClient(new VanillaCatalogHandler());
+            InstallDependencies(service, http, cachedJava: true);
+            var page = new DownloadViewModel(service);
+            Pump(page.RefreshCommand.ExecuteAsync(null));
+            Assert.Equal("26.3", page.Target?.Id);
+            page.Search = "no such version";
+            Assert.False(page.InstallCommand.CanExecute(null));
+            page.Search = "1.20.1";
+            Assert.Equal("1.20.1", page.Target?.Id);
+            Assert.Null(page.SelectedLoader.Kind);
+            Pump(page.InstallCommand.ExecuteAsync(null));
+            Assert.Equal("1.20.1", page.JustInstalled);
+            Assert.Equal(new[] { "1.20.1" }, service.InstalledVersions());
+            Assert.True(File.Exists(service.Directory.VersionJarPath("1.20.1")));
+            string? launched = null;
+            page.LaunchInstance = id => launched = id;
+            page.OpenInstance = _ => throw new InvalidOperationException("Launch opened the details page");
+            page.LaunchInstalledCommand.Execute(null);
+            Assert.Equal("1.20.1", launched);
+        });
+    }
+
+    private sealed class VanillaCatalogHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = request.RequestUri!.AbsoluteUri switch
+            {
+                VanillaInstaller.ManifestUrl => """{"latest":{"release":"26.3"},"versions":[{"id":"26.3","type":"release","url":"https://example.org/latest"},{"id":"1.20.1","type":"release","url":"https://example.org/chosen"}]}""",
+                "https://example.org/chosen" => """{"id":"1.20.1","mainClass":"x","libraries":[],"downloads":{"client":{"url":"https://example.org/client","size":4}}}""",
+                "https://example.org/client" => "game",
+                _ => throw new InvalidOperationException("Unexpected download: " + request.RequestUri)
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Cases))]
     public void GuiInstallationOwnsItsMarkerAndOnlyItsNewDirectory(bool onboarding, LoaderKind kind, string mc, Outcome outcome)

@@ -32,14 +32,22 @@ public sealed class UpdateNotifierTests : IDisposable
     }
 
     /// <summary>A release feed for v99.0.0 with a package, its SHA-256 list and the list signed by <paramref name="signers"/>.</summary>
-    private static FakeHttp Release(TrustSigner[] signers, string page = Page, string tag = "v99.0.0", long seq = 5, string package = "Jay-win-x64.zip")
+    private static FakeHttp Release(TrustSigner[] signers, string page = Page, string tag = "v99.0.0", long seq = 5, string package = "Jay-win-x64.zip", string? critical = null)
     {
         var http = new FakeHttp();
         var sums = $"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("package")))}  {package}\n";
+        var files = new List<(string Name, string Body)> { (package, "package") };
+        if (critical is not null)
+        {
+            sums += $"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(critical)))}  critical-update.txt\n";
+            files.Add(("critical-update.txt", critical));
+        }
         var statement = new ReleaseStatement(tag, seq, new string('c', 40), Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sums))), Own.Hash, ReleaseStatement.NoLog);
         var sigs = signers.Aggregate(ReleaseSignature.Create(statement), (json, s) => ReleaseSignature.Cosign(json, s));
         var assets = new JsonArray();
-        foreach (var (name, body) in new[] { (package, "package"), (ReleaseSignature.SumsFileName, sums), (ReleaseSignature.SignatureFileName, sigs) })
+        files.Add((ReleaseSignature.SumsFileName, sums));
+        files.Add((ReleaseSignature.SignatureFileName, sigs));
+        foreach (var (name, body) in files)
         {
             var url = $"https://releases.example.test/download/{tag}/{name}";
             http.On(url, body);
@@ -101,6 +109,23 @@ public sealed class UpdateNotifierTests : IDisposable
         Assert.Contains(notice.Spec.Choices, choice => choice.Id == "later" && choice.IsDefault);
         service.Requests.Resolve(notice, "later", RequestSource.Bar);
         Assert.DoesNotContain(http.Requests, request => request.Url.EndsWith("/" + package, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CriticalInstallerUsesOnlyTheSignedReasonAndOffersNoDismiss()
+    {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS()) return;
+        var pkg = OperatingSystem.IsWindows() ? "Jay-win-x64-setup.exe" :
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "Jay-osx-arm64.pkg" : "Jay-osx-x64.pkg";
+        const string reason = "Fixes startup after installing a game";
+        var http = Release([T[0], T[1]], package: pkg, critical: reason);
+        var (service, notifier) = Make(http, settings => settings.SkippedUpdateVersion = "99.0.0");
+        using var _ = service;
+        Assert.True(await notifier.CheckIfDueAsync(onStartup: true));
+        var notice = Notice(service)!;
+        Assert.Contains(reason, notice.Spec.Body);
+        Assert.Equal("install", Assert.Single(notice.Spec.Choices).Id);
+        Assert.DoesNotContain(http.Requests, r => r.Url.EndsWith(pkg, StringComparison.Ordinal));
     }
 
     [Theory]

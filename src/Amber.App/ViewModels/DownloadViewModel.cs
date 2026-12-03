@@ -167,7 +167,7 @@ public sealed partial class DownloadViewModel : PageViewModel, ISnapshotDemo
             return;
         }
         Configure(item);
-        if (hot.Loader is { } kind) SelectedLoader = LoaderChoices.First(c => c.Kind == kind);
+        SelectedLoader = LoaderChoices.First(c => c.Kind == hot.Loader);
     }
 
     [RelayCommand]
@@ -365,7 +365,7 @@ public sealed partial class DownloadViewModel : PageViewModel, ISnapshotDemo
     /// <summary>Back to the panel after an install (the target was cleared): pick the latest release again.</summary>
     protected override void OnBecameCurrent()
     {
-        if (Target is null && !IsBusy && _all.Count > 0) ConfigureLatest();
+        if (Target is null && !IsBusy && _all.Count > 0 && string.IsNullOrWhiteSpace(Search)) ConfigureLatest();
     }
 
     partial void OnSearchChanged(string value) => ApplyFilter();
@@ -399,7 +399,7 @@ public sealed partial class DownloadViewModel : PageViewModel, ISnapshotDemo
             LatestRelease = manifest.Latest.GetValueOrDefault("release");
             ApplyFilter();
             // §6.11 / J3: the panel opens with the latest release already picked.
-            if (Target is null && !IsBusy) ConfigureLatest();
+            if (Target is null && !IsBusy && string.IsNullOrWhiteSpace(Search)) ConfigureLatest();
             SetStatus(StatusMessage.Success("download.status.latest", manifest.Latest.GetValueOrDefault("release"), manifest.Latest.GetValueOrDefault("snapshot")));
         }
         catch (Exception e)
@@ -426,6 +426,12 @@ public sealed partial class DownloadViewModel : PageViewModel, ISnapshotDemo
         if (!string.IsNullOrWhiteSpace(Search)) list = list.Where(v => v.Id.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
         Items.Clear();
         foreach (var v in list) Items.Add(new RemoteVersionItem(v, installed.Contains(v.Id)));
+        if (IsBusy || string.IsNullOrWhiteSpace(Search)) return;
+        var exact = Items.FirstOrDefault(row => row.Id.Equals(Search.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (exact is not null && exact.Id != Target?.Id)
+            Configure(exact);
+        else if (Target is { } previous && !Items.Any(row => row.Id == previous.Id))
+            CloseConfigure();
     }
 
     [RelayCommand]

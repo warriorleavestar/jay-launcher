@@ -75,31 +75,32 @@ public final class TouchPick {
         final boolean clientPick;
         Bindings(Class<?> client) throws ReflectiveOperationException {
             boolean old = client.getName().equals("enn"), later = client.getName().equals("gfj");
-            renderer = client.getField(old ? "j" : later ? "i" : "gameRenderer");
-            hit = client.getField(old ? "w" : later ? "u" : "hitResult");
-            entity = client.getField(old ? "v" : later ? "t" : "crosshairPickEntity");
+            boolean intermediary = client.getName().equals("net.minecraft.class_310");
+            renderer = client.getField(intermediary ? "field_1773" : old ? "j" : later ? "i" : "gameRenderer");
+            hit = client.getField(intermediary ? "field_1765" : old ? "w" : later ? "u" : "hitResult");
+            entity = client.getField(intermediary ? "field_1692" : old ? "v" : later ? "t" : "crosshairPickEntity");
             Class<?> gr = renderer.getType();
             Method picker;
             try { picker = client.getDeclaredMethod("pick", float.class); }
-            catch (NoSuchMethodException e) { picker = gr.getDeclaredMethod(old || later ? "a" : "pick", float.class); }
+            catch (NoSuchMethodException e) { picker = gr.getDeclaredMethod(intermediary ? "method_3190" : old || later ? "a" : "pick", float.class); }
             pick = picker;
             pick.setAccessible(true);
             clientPick = picker.getDeclaringClass() == client;
             Method getCamera;
-            try { getCamera = gr.getMethod(old ? "m" : later ? "p" : "mainCamera"); }
+            try { getCamera = gr.getMethod(intermediary ? "method_19418" : old ? "m" : later ? "p" : "mainCamera"); }
             catch (NoSuchMethodException e) { getCamera = gr.getMethod("getMainCamera"); }
             camera = getCamera;
             Class<?> cam = camera.getReturnType();
             Method projection, angle = null;
             try { projection = cam.getMethod("getNearPlane", float.class); angle = cam.getMethod("getFov"); }
-            catch (NoSuchMethodException e) { projection = cam.getMethod(old ? "j" : later ? "l" : "getNearPlane"); }
+            catch (NoSuchMethodException e) { projection = cam.getMethod(intermediary ? "method_36425" : old ? "j" : later ? "l" : "getNearPlane"); }
             plane = projection;
             fov = angle;
-            point = plane.getReturnType().getMethod(old || later ? "a" : "getPointOnPlane", float.class, float.class);
-            normalize = point.getReturnType().getMethod(old || later ? "d" : "normalize");
-            kind = hit.getType().getMethod(old ? "c" : later ? "d" : "getType");
-            use = client.getDeclaredMethod(old ? "bs" : later ? "bv" : "startUseItem");
-            attack = client.getDeclaredMethod(old ? "bj" : later ? "bu" : "startAttack");
+            point = plane.getReturnType().getMethod(intermediary ? "method_36427" : old || later ? "a" : "getPointOnPlane", float.class, float.class);
+            normalize = point.getReturnType().getMethod(intermediary ? "method_1029" : old || later ? "d" : "normalize");
+            kind = hit.getType().getMethod(intermediary ? "method_17783" : old ? "c" : later ? "d" : "getType");
+            use = client.getDeclaredMethod(intermediary ? "method_1583" : old ? "bs" : later ? "bv" : "startUseItem");
+            attack = client.getDeclaredMethod(intermediary ? "method_1536" : old ? "bj" : later ? "bu" : "startAttack");
             use.setAccessible(true);
             attack.setAccessible(true);
         }

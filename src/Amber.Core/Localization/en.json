@@ -1203,6 +1203,7 @@
   "update.notice.title": "Jay {0} is out",
   "update.notice.body": "Signed with Jay's offline release keys. You have {0}. Get it from the download page when it suits you.",
   "update.notice.body_no_page": "Signed with Jay's offline release keys. You have {0}. Your update address has no download page Jay can confirm, so get it from a release page you trust.",
+  "update.notice.critical": "Required update to fix a critical bug. {0}",
   "update.notice.later": "Later",
   "update.notice.skip": "Skip this version",
   "update.notice.open_failed": "Couldn't open the download page: {0}",

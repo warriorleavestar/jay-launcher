@@ -10,7 +10,7 @@
     <ApplicationTitle>Jay</ApplicationTitle>
     <ApplicationVersion>$(MobileApplicationVersion)</ApplicationVersion>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
-    <ApplicationVersion Condition="'$(JayAndroidPreview)' == 'true'">100</ApplicationVersion>
+    <ApplicationVersion Condition="'$(JayAndroidPreview)' == 'true'">101</ApplicationVersion>
     <ApplicationDisplayVersion Condition="'$(JayAndroidPreview)' == 'true'">0.9.0</ApplicationDisplayVersion>
     <DefineConstants Condition="'$(JayAndroidPreview)' == 'true'">$(DefineConstants);JAY_ANDROID_PREVIEW</DefineConstants>
     <AndroidPackageFormat>apk</AndroidPackageFormat>

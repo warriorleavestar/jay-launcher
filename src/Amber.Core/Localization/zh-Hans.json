@@ -1174,6 +1174,7 @@
   "update.notice.title": "Jay {0} 出新版了",
   "update.notice.body": "Jay 的离线发版钥匙签过。你现在是 {0}，方便时去下载页更新。",
   "update.notice.body_no_page": "Jay 的离线发版钥匙签过。你现在是 {0}。你填的更新地址没有 Jay 能确认的下载页，请到你信任的发布页下载。",
+  "update.notice.critical": "必须更新以修复重大 bug。{0}",
   "update.notice.later": "以后再说",
   "update.notice.skip": "跳过这个版本",
   "update.notice.open_failed": "打不开下载页：{0}",

@@ -87,6 +87,7 @@ public sealed partial class MobileLauncherView : UserControl
     private bool HandleMobileBack()
     {
         if (DataContext is not ViewModels.MainViewModel main) return false;
+        if (main.Activity.HasUpdatePrompt) return true;
         if (main.Activity.IsOpen)
         {
             main.Activity.Close();

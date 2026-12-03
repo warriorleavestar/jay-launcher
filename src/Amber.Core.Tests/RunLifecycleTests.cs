@@ -10,6 +10,7 @@ using Avalonia.Threading;
 namespace Amber.Core.Tests;
 
 /// <summary>1b（ccd1340）评审的 8 条：多开、强制结束、状态、日志、崩溃分析、实例切换、实例状态、设置保存。</summary>
+[Collection(nameof(LauncherLifecycleCollection))]
 public sealed class RunLifecycleTests : IDisposable
 {
     private readonly string _game = Path.Combine(Path.GetTempPath(), "amber-run-test-" + Guid.NewGuid().ToString("N")[..8]);
@@ -48,6 +49,75 @@ public sealed class RunLifecycleTests : IDisposable
     }
 
     private static void Drain() => Dispatcher.UIThread.RunJobs();
+
+    [Fact]
+    public void CompletedInstallReactivatesTheSameInstanceWithoutReopeningLauncher()
+    {
+        const string id = "1.20.1";
+        Instance(id);
+        File.WriteAllText(Path.Combine(_game, "versions", id, id + ".json"), "{");
+        using var service = Service();
+        UiTestThread.Run(() =>
+        {
+            service.Accounts.AddOffline("Player");
+            var page = new InstanceViewModel(service);
+            page.AttachHome(new HomeViewModel(service, new LogViewModel()));
+            page.Activate();
+            Assert.Equal(id, page.SelectedId);
+            Assert.Null(page.Current);
+            Instance(id);
+            service.MarkInstallFinished(id);
+            service.NotifyInstalledChanged();
+            Drain();
+            Assert.Equal(id, page.Current?.Id);
+            string? launched = null;
+            service.LaunchRequested += request => launched = request.VersionId;
+            page.StartGameCommand.Execute(null);
+            Assert.Equal(id, launched);
+        });
+    }
+
+    [Fact]
+    public async Task AndroidStartsTheClickedVersionWithAStaleHomeSelectionAndCanRetry()
+    {
+        const string id = "1.20.1";
+        Instance(id);
+        using var service = Service();
+        var launches = new List<string>();
+        var oldLaunch = Amber.App.App.MobileLaunchRequested;
+        HomeViewModel? home = null;
+        try
+        {
+            UiTestThread.Run(() =>
+            {
+                service.Accounts.AddOffline("Player");
+                home = new HomeViewModel(service, new LogViewModel());
+                home.SelectedVersion = null;
+                Amber.App.App.MobileLaunchRequested = (options, _, _) =>
+                {
+                    launches.Add(options.VersionId);
+                    if (launches.Count == 1) throw new IOException("simulated failed launch");
+                    return Task.CompletedTask;
+                };
+            });
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                Task? launch = null;
+                UiTestThread.Run(() => launch = home!.PrimaryForAsync(id));
+                var until = DateTime.UtcNow.AddSeconds(5);
+                while (!launch!.IsCompleted && DateTime.UtcNow < until)
+                {
+                    UiTestThread.Run(Drain);
+                    await Task.Delay(10);
+                }
+                await launch.WaitAsync(TimeSpan.FromSeconds(1));
+                if (attempt == 0) await Task.Delay(650); // outside the deliberate double-tap guard
+            }
+            Assert.Equal(new[] { id, id }, launches);
+            Assert.Equal(new[] { id }, service.InstalledVersions());
+        }
+        finally { Amber.App.App.MobileLaunchRequested = oldLaunch; }
+    }
 
     [Fact]
     public async Task PrimaryButtonCanCancelWhileItIsPreparing()
@@ -363,3 +433,7 @@ public sealed class RunLifecycleTests : IDisposable
         Assert.True(failures[0] is UnauthorizedAccessException or IOException);
     }
 }
+
+// Android installs the launch callback once per process; these tests temporarily replace it.
+[CollectionDefinition(nameof(LauncherLifecycleCollection), DisableParallelization = true)]
+public sealed class LauncherLifecycleCollection;
