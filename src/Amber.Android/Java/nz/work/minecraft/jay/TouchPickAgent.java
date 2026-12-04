@@ -23,6 +23,8 @@ public final class TouchPickAgent {
                 .loadClass("nz.work.minecraft.jay.PickTransformer")
                 .getConstructor(Consumer.class).newInstance(ready);
             instrumentation.addTransformer(transformer);
+            instrumentation.addTransformer((ClassFileTransformer) isolated
+                .loadClass("nz.work.minecraft.jay.FramePacingTransformer").getConstructor().newInstance());
         } catch (Exception | LinkageError error) {
             System.err.println("Jay touch targeting unavailable: " + error);
         }

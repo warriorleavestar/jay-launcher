@@ -219,11 +219,13 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Verify Android native input queues
+      - name: Verify Android native input queues and compiler defaults
         shell: bash
         run: |
           bash ../scripts/check-android-menu-queue.sh
           bash ../scripts/check-android-scalar-queue.sh
+          cc -std=c17 -Wall -Wextra -Werror ../tests/android-native/jay_jit_options_test.c -o "$RUNNER_TEMP/jit-options-test"
+          "$RUNNER_TEMP/jit-options-test"
 
       - name: Install Android workload
         run: dotnet workload install android

@@ -1,0 +1,54 @@
+diff --git a/src/null_window.c b/src/null_window.c
+index 18c55942..069e284d 100644
+--- a/src/null_window.c
++++ b/src/null_window.c
+@@ -73,6 +73,8 @@ typedef int (*JayJavaInventorySplit)(float, float, int);
+ static JaySurfaceAcquire jaySurfaceAcquire;
+ static JaySurfaceRelease jaySurfaceRelease;
+ static JayInputRead jayInputRead;
++static void (*jayInputWait)(uint64_t, double);
++static void (*jayInputWake)(void);
+ static JayGameplayModeSet jayGameplayModeSet;
+ static JayJavaPointer jayJavaPointer;
+ static JayJavaMouseButton jayJavaMouseButton;
+@@ -95,6 +97,10 @@ static GLFWbool connectJayBridge(void)
+         jaySurfaceRelease = (JaySurfaceRelease) dlsym(jayBridge, "jay_surface_release");
+     if (!jayInputRead)
+         jayInputRead = (JayInputRead) dlsym(jayBridge, "jay_input_read");
++    if (!jayInputWait)
++        jayInputWait = (void (*)(uint64_t, double)) dlsym(jayBridge, "jay_input_wait");
++    if (!jayInputWake)
++        jayInputWake = (void (*)(void)) dlsym(jayBridge, "jay_input_wake");
+     if (!jayGameplayModeSet)
+         jayGameplayModeSet = (JayGameplayModeSet) dlsym(jayBridge, "jay_gameplay_mode_set");
+     if (!jayJavaPointer)
+@@ -842,14 +848,29 @@ void _glfwPollEventsNull(void)
+ 
+ void _glfwWaitEventsNull(void)
+ {
++#if defined(__ANDROID__)
++    _glfwWaitEventsTimeoutNull(-1.0);
++#endif
+ }
+ 
+ void _glfwWaitEventsTimeoutNull(double timeout)
+ {
++#if defined(__ANDROID__)
++    _GLFWwindow* window = _glfw.windowListHead;
++    if (window && jayInputWait)
++    {
++        jayInputWait(window->null.jayInputGeneration, timeout);
++        _glfwPollEventsNull();
++    }
++#endif
+ }
+ 
+ void _glfwPostEmptyEventNull(void)
+ {
++#if defined(__ANDROID__)
++    if (jayInputWake)
++        jayInputWake();
++#endif
+ }
+ 
+ void _glfwGetCursorPosNull(_GLFWwindow* window, double* xpos, double* ypos)
