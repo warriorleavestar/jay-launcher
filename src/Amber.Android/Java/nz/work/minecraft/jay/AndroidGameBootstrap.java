@@ -756,7 +756,11 @@ public final class AndroidGameBootstrap {
         if (!prepareInputBridge()) return -1;
         try {
             final Object minecraft = minecraft();
-            if (minecraft == null) return -1;
+            if (minecraft == null || containerScreenType == null) return -1;
+            // Ordinary menu taps never need a slot lookup. Waiting for the render
+            // thread here can otherwise stall the Android UI while a world loads.
+            final Object container = screen(minecraft);
+            if (!containerScreenType.isInstance(container)) return -1;
             if (minecraftExecute == null) {
                 minecraftExecute = accessible(minecraft.getClass().getMethod(
                     "execute", Runnable.class));
@@ -766,7 +770,8 @@ public final class AndroidGameBootstrap {
 
             FutureTask<Integer> query = new FutureTask<>(() -> {
                 try {
-                    return inventoryStackCountNow(minecraft, normalizedX, normalizedY);
+                    return screen(minecraft) == container
+                        ? inventoryStackCountNow(minecraft, normalizedX, normalizedY) : -1;
                 } catch (ReflectiveOperationException | RuntimeException error) {
                     reportInputError(error);
                     return -1;
@@ -1138,11 +1143,10 @@ public final class AndroidGameBootstrap {
             Object window = window(minecraft);
             Object mouse = minecraftMouse.get(minecraft);
             if (window == null || mouse == null) return false;
-            double x = mouseX.getDouble(mouse) + normalizedX * (Integer)windowWidth.invoke(window);
-            double y = mouseY.getDouble(mouse) + normalizedY * (Integer)windowHeight.invoke(window);
-            moveMouse(mouse, handle(window), x, y,
-                normalizedX * (Integer)windowWidth.invoke(window),
-                normalizedY * (Integer)windowHeight.invoke(window));
+            double dx = normalizedX * (Integer)windowWidth.invoke(window);
+            double dy = normalizedY * (Integer)windowHeight.invoke(window);
+            moveMouse(mouse, handle(window), mouseX.getDouble(mouse) + dx,
+                mouseY.getDouble(mouse) + dy, dx, dy);
             return true;
         } catch (ReflectiveOperationException | RuntimeException error) {
             return reportInputError(error);
@@ -1174,6 +1178,13 @@ public final class AndroidGameBootstrap {
 
     private static void run(String[] args) throws Exception {
         if (args.length == 0) throw new IllegalArgumentException("Minecraft main class is missing");
+        if ("1.20.1".equals(System.getProperty("jay.minecraft.baseVersion"))
+                && System.getProperty("max.bg.threads") == null) {
+            // Terrain generation and chunk meshes share Minecraft's worker pool. Keep CPU
+            // time available for the render thread, integrated server and Android compositor.
+            int processors = Runtime.getRuntime().availableProcessors();
+            System.setProperty("max.bg.threads", Integer.toString(Math.max(1, (processors - 1) / 2)));
+        }
         if (args[0].startsWith("net.fabricmc.") && args[0].endsWith(".KnotClient")) {
             if ("1.20.1".equals(System.getProperty("jay.minecraft.baseVersion")))
                 fabricMainThread = Thread.currentThread();

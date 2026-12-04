@@ -9,8 +9,12 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include <limits.h>
 
 #include "jay_menu_queue.h"
+#include "jay_jit_options.h"
 #include "jay_scalar_queue.h"
 
 #define JAY_JVM_ABI_VERSION 20
@@ -71,19 +75,20 @@ static char g_load_error[256];
 static char g_runtime_error[2048];
 static pthread_mutex_t g_surface_mutex = PTHREAD_MUTEX_INITIALIZER;
 static ANativeWindow *g_surface;
-static _Atomic float g_move_x;
-static _Atomic float g_move_y;
-static _Atomic float g_look_x;
-static _Atomic float g_look_y;
-static _Atomic float g_pointer_x;
-static _Atomic float g_pointer_y;
-static _Atomic uint64_t g_pointer_generation;
-static _Atomic uint32_t g_actions;
-static _Atomic uint32_t g_action_taps;
+static float g_move_x;
+static float g_move_y;
+static float g_look_x;
+static float g_look_y;
+static float g_pointer_x;
+static float g_pointer_y;
+static uint64_t g_pointer_generation;
+static uint32_t g_actions;
+static uint32_t g_action_taps;
 static _Atomic int g_gameplay_mode;
 static _Atomic int g_block_target;
-static _Atomic uint64_t g_generation;
+static uint64_t g_generation;
 static pthread_mutex_t g_event_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_input_changed = PTHREAD_COND_INITIALIZER_MONOTONIC_NP;
 static jay_scalar_queue g_events;
 static jay_menu_queue g_menu_events;
 
@@ -183,16 +188,20 @@ int jay_jvm_create(
     JNIEnv **env) {
     if (g_create_jvm == NULL || vm == NULL || env == NULL || option_count < 0 ||
         (option_count > 0 && options == NULL)) return JNI_ERR;
+    int limit_compilers = jay_limit_jit_threads(options, option_count, sysconf(_SC_NPROCESSORS_ONLN));
+    if (limit_compilers && option_count == INT_MAX) return JNI_ERR;
+    int total_options = option_count + limit_compilers;
     JavaVMOption *jvm_options = NULL;
-    if (option_count > 0) {
-        jvm_options = calloc((size_t)option_count, sizeof(JavaVMOption));
+    if (total_options > 0) {
+        jvm_options = calloc((size_t)total_options, sizeof(JavaVMOption));
         if (jvm_options == NULL) return JNI_ENOMEM;
+        if (limit_compilers) jvm_options[0].optionString = "-XX:CICompilerCount=2";
         for (int i = 0; i < option_count; i++)
-            jvm_options[i].optionString = (char *)options[i];
+            jvm_options[i + limit_compilers].optionString = (char *)options[i];
     }
     JavaVMInitArgs args = {
         .version = JNI_VERSION_1_6,
-        .nOptions = option_count,
+        .nOptions = total_options,
         .options = jvm_options,
         .ignoreUnrecognized = JNI_FALSE,
     };
@@ -571,6 +580,44 @@ int jay_java_look(float x, float y) {
     return jay_finish_input_call(env, attached, delivered);
 }
 
+// The same lock protects the generation check and entry into the wait. A touch or
+// glfwPostEmptyEvent between polling and sleeping must not be lost.
+static void jay_signal_input_locked(void) {
+    g_generation++;
+    pthread_cond_signal(&g_input_changed);
+}
+
+__attribute__((visibility("default")))
+void jay_input_wake(void) {
+    pthread_mutex_lock(&g_event_mutex);
+    jay_signal_input_locked();
+    pthread_mutex_unlock(&g_event_mutex);
+}
+
+__attribute__((visibility("default")))
+void jay_input_wait(uint64_t observed, double timeout) {
+    struct timespec until;
+    if (timeout >= 0.0) {
+        if (timeout > 2147483647.0) timeout = 2147483647.0;
+        clock_gettime(CLOCK_MONOTONIC, &until);
+        time_t seconds = (time_t)timeout;
+        until.tv_sec += seconds;
+        until.tv_nsec += (long)((timeout - seconds) * 1000000000.0);
+        if (until.tv_nsec >= 1000000000L) {
+            until.tv_sec++;
+            until.tv_nsec -= 1000000000L;
+        }
+    }
+    pthread_mutex_lock(&g_event_mutex);
+    while (g_generation == observed &&
+           !jay_scalar_queue_count(&g_events) && !jay_menu_queue_count(&g_menu_events)) {
+        int error = timeout < 0.0 ? pthread_cond_wait(&g_input_changed, &g_event_mutex)
+                                  : pthread_cond_timedwait(&g_input_changed, &g_event_mutex, &until);
+        if (error != 0) break;
+    }
+    pthread_mutex_unlock(&g_event_mutex);
+}
+
 __attribute__((visibility("default")))
 void jay_surface_set(JNIEnv *env, jobject surface) {
     ANativeWindow *next = surface == NULL ? NULL : ANativeWindow_fromSurface(env, surface);
@@ -579,6 +626,7 @@ void jay_surface_set(JNIEnv *env, jobject surface) {
     g_surface = next;
     pthread_mutex_unlock(&g_surface_mutex);
     if (previous != NULL) ANativeWindow_release(previous);
+    jay_input_wake();
 }
 
 __attribute__((visibility("default")))
@@ -598,43 +646,46 @@ void jay_surface_release(ANativeWindow *surface) {
 __attribute__((visibility("default")))
 void jay_input_set_action(int action, int pressed) {
     if (action < 0 || action >= JAY_ACTION_COUNT) return;
+    pthread_mutex_lock(&g_event_mutex);
     uint32_t bit = 1u << (uint32_t)action;
-    if (pressed) atomic_fetch_or(&g_actions, bit);
+    if (pressed) g_actions |= bit;
     else {
-        atomic_fetch_and(&g_actions, ~bit);
-        atomic_fetch_or(&g_action_taps, bit);
+        g_actions &= ~bit;
+        g_action_taps |= bit;
     }
-    atomic_fetch_add(&g_generation, 1);
+    jay_signal_input_locked();
+    pthread_mutex_unlock(&g_event_mutex);
 }
 
 __attribute__((visibility("default")))
 void jay_input_cancel_action(int action) {
     if (action < 0 || action >= JAY_ACTION_COUNT) return;
+    pthread_mutex_lock(&g_event_mutex);
     uint32_t bit = 1u << (uint32_t)action;
     // A cancelled Android gesture is not a short tap. Clear both the held state and any tap that
     // has not yet been consumed so ACTION_CANCEL cannot produce an attack, jump or menu action.
-    atomic_fetch_and(&g_actions, ~bit);
-    atomic_fetch_and(&g_action_taps, ~bit);
-    atomic_fetch_add(&g_generation, 1);
+    g_actions &= ~bit;
+    g_action_taps &= ~bit;
+    jay_signal_input_locked();
+    pthread_mutex_unlock(&g_event_mutex);
 }
 
 __attribute__((visibility("default")))
 void jay_input_set_movement(float x, float y) {
-    atomic_store(&g_move_x, x);
-    atomic_store(&g_move_y, y);
-    atomic_fetch_add(&g_generation, 1);
-}
-
-static void jay_atomic_add_float(_Atomic float *target, float value) {
-    float expected = atomic_load(target);
-    while (!atomic_compare_exchange_weak(target, &expected, expected + value)) {}
+    pthread_mutex_lock(&g_event_mutex);
+    g_move_x = x;
+    g_move_y = y;
+    jay_signal_input_locked();
+    pthread_mutex_unlock(&g_event_mutex);
 }
 
 __attribute__((visibility("default")))
 void jay_input_add_look(float x, float y) {
-    jay_atomic_add_float(&g_look_x, x);
-    jay_atomic_add_float(&g_look_y, y);
-    atomic_fetch_add(&g_generation, 1);
+    pthread_mutex_lock(&g_event_mutex);
+    g_look_x += x;
+    g_look_y += y;
+    jay_signal_input_locked();
+    pthread_mutex_unlock(&g_event_mutex);
 }
 
 __attribute__((visibility("default")))
@@ -644,15 +695,15 @@ void jay_input_set_pointer(float x, float y, int click) {
     if (y < 0.f) y = 0.f;
     if (y > 1.f) y = 1.f;
     pthread_mutex_lock(&g_event_mutex);
-    atomic_store(&g_pointer_x, x);
-    atomic_store(&g_pointer_y, y);
+    g_pointer_x = x;
+    g_pointer_y = y;
     if (click && !jay_menu_queue_push(
             &g_menu_events, JAY_MENU_EVENT_POINTER, x, y, 1)) {
         __android_log_write(ANDROID_LOG_ERROR, "JayMinecraft",
             "Out of memory while queueing a touch menu event");
     }
-    atomic_fetch_add(&g_pointer_generation, 1);
-    atomic_fetch_add(&g_generation, 1);
+    g_pointer_generation++;
+    jay_signal_input_locked();
     pthread_mutex_unlock(&g_event_mutex);
 }
 
@@ -668,7 +719,7 @@ void jay_input_split_inventory(float x, float y, int count) {
         __android_log_write(ANDROID_LOG_ERROR, "JayMinecraft",
             "Out of memory while queueing an inventory split event");
     }
-    atomic_fetch_add(&g_generation, 1);
+    jay_signal_input_locked();
     pthread_mutex_unlock(&g_event_mutex);
 }
 
@@ -680,7 +731,7 @@ void jay_input_add_codepoint(uint32_t codepoint) {
         __android_log_write(ANDROID_LOG_ERROR, "JayMinecraft",
             "Out of memory while queueing a text input event");
     }
-    atomic_fetch_add(&g_generation, 1);
+    jay_signal_input_locked();
     pthread_mutex_unlock(&g_event_mutex);
 }
 
@@ -691,22 +742,25 @@ void jay_input_add_key(int32_t key) {
         __android_log_write(ANDROID_LOG_ERROR, "JayMinecraft",
             "Out of memory while queueing a key input event");
     }
-    atomic_fetch_add(&g_generation, 1);
+    jay_signal_input_locked();
     pthread_mutex_unlock(&g_event_mutex);
 }
 
 __attribute__((visibility("default")))
 void jay_input_read(jay_input_snapshot *snapshot) {
     if (snapshot == NULL) return;
-    snapshot->move_x = atomic_load(&g_move_x);
-    snapshot->move_y = atomic_load(&g_move_y);
-    snapshot->look_x = atomic_exchange(&g_look_x, 0.f);
-    snapshot->look_y = atomic_exchange(&g_look_y, 0.f);
     pthread_mutex_lock(&g_event_mutex);
-    snapshot->pointer_x = atomic_load(&g_pointer_x);
-    snapshot->pointer_y = atomic_load(&g_pointer_y);
-    snapshot->actions = atomic_load(&g_actions);
-    snapshot->action_taps = atomic_exchange(&g_action_taps, 0);
+    snapshot->move_x = g_move_x;
+    snapshot->move_y = g_move_y;
+    snapshot->look_x = g_look_x;
+    g_look_x = 0.f;
+    snapshot->look_y = g_look_y;
+    g_look_y = 0.f;
+    snapshot->pointer_x = g_pointer_x;
+    snapshot->pointer_y = g_pointer_y;
+    snapshot->actions = g_actions;
+    snapshot->action_taps = g_action_taps;
+    g_action_taps = 0;
     snapshot->event_count = jay_scalar_queue_drain(
         &g_events,
         JAY_EVENT_CAPACITY,
@@ -719,7 +773,7 @@ void jay_input_read(jay_input_snapshot *snapshot) {
         snapshot->menu_event_x,
         snapshot->menu_event_y,
         snapshot->menu_event_values);
-    snapshot->pointer_generation = atomic_load(&g_pointer_generation);
-    snapshot->generation = atomic_load(&g_generation);
+    snapshot->pointer_generation = g_pointer_generation;
+    snapshot->generation = g_generation;
     pthread_mutex_unlock(&g_event_mutex);
 }

@@ -18,6 +18,9 @@ public sealed record TouchControlDefinition(
 public sealed class TouchControlProfile
 {
     private readonly Dictionary<(TouchControlMode Mode, TouchControlAction Action), (double X, double Y)> _positions = [];
+    private (TouchControlMode, double, double, int, int, int) _layoutKey;
+    private IReadOnlyList<TouchControlDefinition>? _controls;
+    private TouchControlDefinition? _moveControl;
 
     public TouchControlMode Mode { get; set; } = TouchControlMode.DPadAndTap;
     public TouchAttackArea AttackArea { get; set; } = TouchAttackArea.Anywhere;
@@ -29,8 +32,17 @@ public sealed class TouchControlProfile
     public int ViewportHeightPixels { get; set; }
     public int MinecraftGuiScale { get; set; }
 
-    public IReadOnlyList<TouchControlDefinition> Controls => TouchControlLayout.For(Mode)
-        .Select(Apply).ToArray();
+    public IReadOnlyList<TouchControlDefinition> Controls => ResolveControls();
+
+    private IReadOnlyList<TouchControlDefinition> ResolveControls()
+    {
+        var key = (Mode, Scale, ViewportAspectRatio, ViewportWidthPixels, ViewportHeightPixels, MinecraftGuiScale);
+        if (_controls is not null && key == _layoutKey) return _controls;
+        var controls = TouchControlLayout.For(Mode).Select(Apply).ToArray();
+        _moveControl = Array.Find(controls, control => control.Action == TouchControlAction.Move);
+        _layoutKey = key;
+        return _controls = Array.AsReadOnly(controls);
+    }
 
     public TouchControlDefinition? HitTest(double x, double y, bool gameplayControlsActive = true) =>
         Controls.LastOrDefault(control =>
@@ -48,8 +60,9 @@ public sealed class TouchControlProfile
 
     public (double X, double Y) MovementVector(double x, double y)
     {
-        var move = Controls.Single(control => control.Action == TouchControlAction.Move);
-        var vector = TouchControlLayout.MovementVector(move, x, y, ViewportAspectRatio);
+        ResolveControls();
+        if (_moveControl is null) return (0, 0);
+        var vector = TouchControlLayout.MovementVector(_moveControl, x, y, ViewportAspectRatio);
         if (Mode != TouchControlMode.DPadAndTap) return vector;
         var length = Math.Sqrt(vector.X * vector.X + vector.Y * vector.Y);
         if (length < 0.20) return (0, 0);
@@ -71,6 +84,7 @@ public sealed class TouchControlProfile
             return;
         }
         _positions[(mode, action)] = (Math.Clamp(x, 0.04, 0.96), Math.Clamp(y, 0.04, 0.96));
+        _controls = null;
     }
 
     public bool TryGetPosition(TouchControlAction action, out (double X, double Y) position) =>
@@ -88,6 +102,7 @@ public sealed class TouchControlProfile
     public void ResetPositions()
     {
         foreach (var key in _positions.Keys.Where(key => key.Mode == Mode).ToArray()) _positions.Remove(key);
+        _controls = null;
     }
 
     private TouchControlDefinition Apply(TouchControlDefinition control)

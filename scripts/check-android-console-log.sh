@@ -76,6 +76,14 @@ javac --release 8 -encoding UTF-8 -d "$work_dir/classes" \
   "$root_dir/src/Amber.Android/Java/nz/work/minecraft/jay/AndroidGameBootstrap.java" \
   "$root_dir/src/Amber.Android/Java/nz/work/minecraft/jay/TouchPick.java" \
   "$root_dir/src/Amber.Android/Java/nz/work/minecraft/jay/SdlMenuBootstrap.java" \
+  "$root_dir/src/Amber.Android/Java/nz/work/minecraft/jay/FramePacing.java" \
+  "$root_dir/src/Amber.Android/Java/nz/work/minecraft/jay/RenderWork.java" \
+  "$root_dir/tests/android-java/FramePacingTest.java" \
+  "$root_dir/tests/android-java/RenderWorkTest.java" \
+  "$root_dir/tests/android-java/InventoryQueryTest.java" \
   "$work_dir/ConsoleLogTest.java"
 java -cp "$work_dir/classes" nz.work.minecraft.jay.ConsoleLogTest
-echo "Android console UTF-8 logging checks passed."
+java -cp "$work_dir/classes" nz.work.minecraft.jay.InventoryQueryTest
+java -cp "$work_dir/classes" nz.work.minecraft.jay.FramePacingTest
+java -cp "$work_dir/classes" nz.work.minecraft.jay.RenderWorkTest
+echo "Android console, inventory query, frame pacing and render batching checks passed."

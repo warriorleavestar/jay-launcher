@@ -10,7 +10,7 @@
     <ApplicationTitle>Jay</ApplicationTitle>
     <ApplicationVersion>$(MobileApplicationVersion)</ApplicationVersion>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
-    <ApplicationVersion Condition="'$(JayAndroidPreview)' == 'true'">101</ApplicationVersion>
+    <ApplicationVersion Condition="'$(JayAndroidPreview)' == 'true'">102</ApplicationVersion>
     <ApplicationDisplayVersion Condition="'$(JayAndroidPreview)' == 'true'">0.9.0</ApplicationDisplayVersion>
     <DefineConstants Condition="'$(JayAndroidPreview)' == 'true'">$(DefineConstants);JAY_ANDROID_PREVIEW</DefineConstants>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
@@ -39,7 +39,7 @@
 
   <ItemGroup>
     <!-- The Android SDK otherwise discovers every .java file recursively. SDLActivity exists only in the optional modern runtime. -->
-    <AndroidJavaSource Remove="Sdl/JaySdlActivity.java;Java/nz/work/minecraft/jay/TouchPickAgent.java;Java/nz/work/minecraft/jay/PickTransformer.java" />
+    <AndroidJavaSource Remove="Sdl/JaySdlActivity.java;Java/nz/work/minecraft/jay/TouchPickAgent.java;Java/nz/work/minecraft/jay/PickTransformer.java;Java/nz/work/minecraft/jay/FramePacingTransformer.java;Java/nz/work/minecraft/jay/RenderWorkTransformer.java" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(JaySdlRuntimeDir)' != ''">
@@ -84,8 +84,8 @@
     <DownloadFile Condition="!Exists('$(JayTouchAsmJar)')" SourceUrl="https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.9.1/asm-9.9.1.jar" ContinueOnError="WarnAndContinue" DestinationFolder="$(BaseIntermediateOutputPath)jay-asm" />
     <DownloadFile Condition="!Exists('$(JayTouchAsmJar)')" SourceUrl="https://maven-central.storage-download.googleapis.com/maven2/org/ow2/asm/asm/9.9.1/asm-9.9.1.jar" DestinationFolder="$(BaseIntermediateOutputPath)jay-asm" />
     <VerifyFileHash File="$(JayTouchAsmJar)" Hash="6F3828A215C920059A5EFA2FB55C233D6C54EC5CADCA99CE1B1BDD10077C7DDD" Algorithm="SHA256" />
-    <Exec Command="&quot;$(_JavaSdkDirectory)/bin/javac&quot; --release 8 -encoding UTF-8 -d &quot;$(_JayProbeClasses)&quot; &quot;$(_JayBootstrapSource)&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/TouchPick.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/SdlMenuBootstrap.java&quot;" />
-    <Exec Command="&quot;$(_JavaSdkDirectory)/bin/javac&quot; --release 8 -cp &quot;$(JayTouchAsmJar)$(JayClassPathSeparator)$(_JayProbeClasses)&quot; -d &quot;$(_JayProbeClasses)&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/TouchPickAgent.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/PickTransformer.java&quot;" />
+    <Exec Command="&quot;$(_JavaSdkDirectory)/bin/javac&quot; --release 8 -encoding UTF-8 -d &quot;$(_JayProbeClasses)&quot; &quot;$(_JayBootstrapSource)&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/TouchPick.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/FramePacing.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/RenderWork.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/SdlMenuBootstrap.java&quot;" />
+    <Exec Command="&quot;$(_JavaSdkDirectory)/bin/javac&quot; --release 8 -cp &quot;$(JayTouchAsmJar)$(JayClassPathSeparator)$(_JayProbeClasses)&quot; -d &quot;$(_JayProbeClasses)&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/TouchPickAgent.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/PickTransformer.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/FramePacingTransformer.java&quot; &quot;$(MSBuildProjectDirectory)/Java/nz/work/minecraft/jay/RenderWorkTransformer.java&quot;" />
     <WriteLinesToFile File="$(IntermediateOutputPath)jay-probe.mf" Lines="Premain-Class: nz.work.minecraft.jay.TouchPickAgent" Overwrite="true" />
     <Exec Command="&quot;$(_JavaSdkDirectory)/bin/jar&quot; --create --manifest &quot;$(IntermediateOutputPath)jay-probe.mf&quot; --file &quot;$(IntermediateOutputPath)jay-runtime-probe.jar&quot; -C &quot;$(_JayProbeClasses)&quot; ." />
   </Target>
