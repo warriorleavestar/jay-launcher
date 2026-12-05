@@ -196,7 +196,8 @@ public final class AndroidGameBootstrap {
                     bridgeKind = "named";
                 } catch (ClassNotFoundException unavailable) {
                     try {
-                        prepareLegacyInputBridge();
+                        String baseVersion = System.getProperty("jay.minecraft.baseVersion");
+                        prepareLegacyInputBridge("1.21.9".equals(baseVersion) || "1.21.10".equals(baseVersion));
                         bridgeKind = "legacy";
                     } catch (ClassNotFoundException olderClient) {
                         prepareLegacy1201InputBridge(AndroidGameBootstrap.class.getClassLoader(), false);
@@ -399,9 +400,8 @@ public final class AndroidGameBootstrap {
             mouseButton = accessible(mouseType.getDeclaredMethod(
                 "onButton", long.class, mouseButtonInfo, int.class));
             mouseInput = accessible(mouseButtonInfo.getDeclaredConstructor(int.class, int.class));
-            // The SDL-based 26.3 client follows SDL's 1/2/3 mouse-button numbering. Older
-            // GLFW clients use 0/1/2, so translate only for this newer callback shape.
-            oneBasedMouseButtons = true;
+            // Both GLFW and SDL clients have this callback. Translate only SDL button numbers.
+            oneBasedMouseButtons = System.getProperty("org.lwjgl.sdl.libname") != null;
         }
         mouseScroll = accessible(mouseType.getDeclaredMethod(
             "onScroll", long.class, double.class, double.class));
@@ -489,14 +489,11 @@ public final class AndroidGameBootstrap {
         throw new NoSuchMethodException("InputConstants.Type mouse key factory");
     }
 
-    private static void prepareLegacyInputBridge() throws ReflectiveOperationException {
-            Class<?> minecraftType = Class.forName("gfj");
+    private static void prepareLegacyInputBridge(boolean uses1219Mappings) throws ReflectiveOperationException {
+            Class<?> minecraftType = Class.forName(uses1219Mappings ? "fzz" : "gfj");
             prepareGameplayState(minecraftType, "q", "f", "i", "h", "b");
             prepareMiningMesh(minecraftType, "d", "e", "w", "a", "c");
-            Class<?> mouseType = Class.forName("gfk");
-            Class<?> keyboardType = Class.forName("gfi");
-            Class<?> windowType = Class.forName("fyk");
-            Class<?> mouseInputType = Class.forName("gzd");
+            Class<?> mouseInputType = Class.forName(uses1219Mappings ? "gtj" : "gzd");
 
             minecraftInstance = accessible(minecraftType.getDeclaredField("A"));
             minecraftMouse = accessible(minecraftType.getDeclaredField("n"));
@@ -504,8 +501,11 @@ public final class AndroidGameBootstrap {
             minecraftWindow = accessible(minecraftType.getDeclaredField("O"));
             minecraftScreen = accessible(minecraftType.getDeclaredField("x"));
             minecraftHitResult = accessible(minecraftType.getDeclaredField("u"));
-            mouseX = accessible(mouseType.getDeclaredField("h"));
-            mouseY = accessible(mouseType.getDeclaredField("i"));
+            Class<?> mouseType = minecraftMouse.getType();
+            Class<?> keyboardType = minecraftKeyboard.getType();
+            Class<?> windowType = minecraftWindow.getType();
+            mouseX = accessible(mouseType.getDeclaredField(uses1219Mappings ? "i" : "h"));
+            mouseY = accessible(mouseType.getDeclaredField(uses1219Mappings ? "j" : "i"));
             windowHandle = accessible(windowType.getDeclaredMethod("h"));
             windowWidth = accessible(windowType.getDeclaredMethod("m"));
             windowHeight = accessible(windowType.getDeclaredMethod("n"));
@@ -521,14 +521,14 @@ public final class AndroidGameBootstrap {
                 "a", long.class, int.class, int.class, int.class, int.class));
             keyboardChar = accessible(keyboardType.getDeclaredMethod(
                 "a", long.class, int.class, int.class));
-            startAttack = accessible(minecraftType.getDeclaredMethod("bu"));
-            startUseItem = accessible(minecraftType.getDeclaredMethod("bv"));
-            blockHitType = Class.forName("fti");
-            Class<?> screenType = Class.forName("gsb");
-            containerScreenType = Class.forName("gti");
-            Class<?> slotType = Class.forName("dji");
-            Class<?> itemStackType = Class.forName("dlt");
-            Class<?> clickType = Class.forName("dhu");
+            startAttack = accessible(minecraftType.getDeclaredMethod(uses1219Mappings ? "bs" : "bu"));
+            startUseItem = accessible(minecraftType.getDeclaredMethod(uses1219Mappings ? "bt" : "bv"));
+            blockHitType = Class.forName(uses1219Mappings ? "fod" : "fti");
+            Class<?> screenType = Class.forName(uses1219Mappings ? "gmj" : "gsb");
+            containerScreenType = Class.forName(uses1219Mappings ? "gnq" : "gti");
+            Class<?> slotType = Class.forName(uses1219Mappings ? "dfe" : "dji");
+            Class<?> itemStackType = Class.forName(uses1219Mappings ? "dhp" : "dlt");
+            Class<?> clickType = Class.forName(uses1219Mappings ? "ddr" : "dhu");
             screenWidth = accessible(screenType.getDeclaredField("o"));
             screenHeight = accessible(screenType.getDeclaredField("p"));
             screenFocused = focusedListenerField(screenType);
@@ -536,9 +536,9 @@ public final class AndroidGameBootstrap {
                 "b", double.class, double.class));
             containerSlotClicked = accessible(containerScreenType.getDeclaredMethod(
                 "a", slotType, int.class, int.class, clickType));
-            slotId = accessible(slotType.getDeclaredField("a"));
+            slotId = accessible(slotType.getDeclaredField("d"));
             slotGetItem = accessible(slotType.getDeclaredMethod("g"));
-            itemStackCount = accessible(itemStackType.getDeclaredField("r"));
+            itemStackCount = accessible(itemStackType.getDeclaredField(uses1219Mappings ? "q" : "r"));
             pickupClickType = accessible(clickType.getDeclaredField("a")).get(null);
             pickupAllClickType = accessible(clickType.getDeclaredField("g")).get(null);
     }

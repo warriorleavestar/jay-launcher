@@ -260,6 +260,8 @@ jobs:
             echo "$client_sha1  $client_jar" | sha1sum --check --strict
             JAVAP_BIN="$javap_path" bash ../scripts/check-android-input-bridge.sh "$client_jar"
           }
+          check_version "1.21.9"
+          check_version "1.21.10"
           check_version "$MINECRAFT_LEGACY_INPUT_VERSION"
           check_version "$MINECRAFT_NAMED_INPUT_VERSION"
 
