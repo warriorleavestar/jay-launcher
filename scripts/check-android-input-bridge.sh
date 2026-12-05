@@ -71,6 +71,8 @@ if "$javap_bin" -classpath "$jar_path" -private net.minecraft.client.Minecraft \
   dump net.minecraft.client.gui.Gui gui.txt
   dump com.mojang.blaze3d.platform.Window window.txt
   dump net.minecraft.client.gui.screens.Screen screen.txt
+  dump net.minecraft.client.gui.components.EditBox edit-box.txt
+  dump net.minecraft.client.gui.components.MultiLineEditBox multiline-edit-box.txt
   dump net.minecraft.client.gui.screens.inventory.AbstractContainerScreen container.txt
   dump net.minecraft.world.inventory.Slot slot.txt
   dump net.minecraft.world.item.ItemStack stack.txt
@@ -122,6 +124,8 @@ elif "$javap_bin" -classpath "$jar_path" -private fzz >"$work_dir/client-probe.t
   dump fzy keyboard.txt
   dump gnq container.txt
   dump dfe slot.txt
+  dump gdy edit-box.txt
+  dump gei multiline-edit-box.txt
   dump dhp stack.txt
   dump hfk renderer.txt
   dump cdv entity.txt
@@ -166,6 +170,8 @@ elif "$javap_bin" -classpath "$jar_path" -private gfj >/dev/null 2>&1; then
   dump gsb screen.txt
   dump gti container.txt
   dump dji slot.txt
+  dump gjn edit-box.txt
+  dump gjx multiline-edit-box.txt
   dump dlt stack.txt
   dump gzd mouse-button.txt
   dump fti block-hit.txt
@@ -223,6 +229,8 @@ else
   dump euq screen.txt
   dump evp container.txt
   dump ccx slot.txt
+  dump epr edit-box.txt
+  dump epy multiline-edit-box.txt
   dump cfz stack.txt
   dump eee block-hit.txt
   dump cbo click-type.txt
@@ -249,7 +257,7 @@ else
   require screen.txt "int h;"
   require container.txt "ccx r;"
   require container.txt "void a(ccx, int, int, cbo);"
-  require slot.txt "int a;"
+  require slot.txt "int e;"
   require slot.txt "cfz e();"
   require stack.txt "int s;"
   require click-type.txt "cbo a;"

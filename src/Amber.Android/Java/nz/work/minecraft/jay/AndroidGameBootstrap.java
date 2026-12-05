@@ -72,6 +72,9 @@ public final class AndroidGameBootstrap {
     private static Field screenWidth;
     private static Field screenHeight;
     private static Field screenFocused;
+    private static String editBoxName;
+    private static String multilineEditBoxName;
+    private static String editorHitTestName;
     private static Field slotId;
     private static Method slotGetItem;
     private static Field itemStackCount;
@@ -440,6 +443,9 @@ public final class AndroidGameBootstrap {
             screenWidth = accessible(screenType.getDeclaredField("width"));
             screenHeight = accessible(screenType.getDeclaredField("height"));
             screenFocused = accessible(eventHandlerType.getDeclaredField("focused"));
+            editBoxName = "net.minecraft.client.gui.components.EditBox";
+            multilineEditBoxName = "net.minecraft.client.gui.components.MultiLineEditBox";
+            editorHitTestName = "isMouseOver";
             containerHoveredSlot = slotAtMethod(containerScreenType, slotType);
             // Named Mojang mappings expose the menu slot identity as Slot.index. This is
             // distinct from Slot.slot, which is the backing Container index.
@@ -532,6 +538,9 @@ public final class AndroidGameBootstrap {
             screenWidth = accessible(screenType.getDeclaredField("o"));
             screenHeight = accessible(screenType.getDeclaredField("p"));
             screenFocused = focusedListenerField(screenType);
+            editBoxName = uses1219Mappings ? "gdy" : "gjn";
+            multilineEditBoxName = uses1219Mappings ? "gei" : "gjx";
+            editorHitTestName = "a_";
             containerHoveredSlot = accessible(containerScreenType.getDeclaredMethod(
                 "b", double.class, double.class));
             containerSlotClicked = accessible(containerScreenType.getDeclaredMethod(
@@ -582,9 +591,12 @@ public final class AndroidGameBootstrap {
             screenWidth = accessible(screenType.getDeclaredField(intermediary ? "field_22789" : "g"));
             screenHeight = accessible(screenType.getDeclaredField(intermediary ? "field_22790" : "h"));
             screenFocused = accessible(eventHandlerType.getDeclaredField(intermediary ? "field_22780" : "a"));
+            editBoxName = intermediary ? "net.minecraft.class_342" : "epr";
+            multilineEditBoxName = intermediary ? "net.minecraft.class_7529" : "epy";
+            editorHitTestName = intermediary ? "method_25405" : "a_";
             containerHoveredSlot = slotAtMethod(containerScreenType, slotType);
             containerSlotClicked = accessible(containerScreenType.getDeclaredMethod(intermediary ? "method_2383" : "a", slotType, int.class, int.class, clickType));
-            slotId = accessible(slotType.getDeclaredField(intermediary ? "field_7875" : "a"));
+            slotId = accessible(slotType.getDeclaredField(intermediary ? "field_7874" : "e"));
             slotGetItem = accessible(slotType.getDeclaredMethod(intermediary ? "method_7677" : "e"));
             itemStackCount = accessible(itemStackType.getDeclaredField(intermediary ? "field_8031" : "s"));
             pickupClickType = accessible(clickType.getDeclaredField(intermediary ? "field_7790" : "a")).get(null);
@@ -976,13 +988,7 @@ public final class AndroidGameBootstrap {
         }
     }
 
-    /**
-     * Reports whether Minecraft's current screen has focused a text-editing widget.
-     *
-     * Screen and widget names are obfuscated, so this deliberately follows the focused object
-     * stored by Screen's event-handler base class instead of naming EditBox. Edit widgets keep
-     * their editable value in a String field; ordinary focused buttons do not.
-     */
+    /** Reports whether the focused widget is a supported Minecraft text editor. */
     public static int textInputFocusState() {
         if (!prepareInputBridge()) return -1;
         try {
@@ -1005,8 +1011,7 @@ public final class AndroidGameBootstrap {
             if (screen == null) return false;
             Object editor = focusedTextInput(screen);
             if (editor == null) return false;
-            Method hitTest = textInputHitTest(editor.getClass());
-            if (hitTest == null) return false;
+            Method hitTest = accessible(editor.getClass().getMethod(editorHitTestName, double.class, double.class));
             double x = Math.max(0.0, Math.min(1.0, normalizedX)) * screenWidth.getInt(screen);
             double y = Math.max(0.0, Math.min(1.0, normalizedY)) * screenHeight.getInt(screen);
             return Boolean.TRUE.equals(hitTest.invoke(editor, x, y));
@@ -1018,53 +1023,17 @@ public final class AndroidGameBootstrap {
     private static Object focusedTextInput(Object screen) throws ReflectiveOperationException {
         if (screenFocused == null) return null;
         Object candidate = screenFocused.get(screen);
-        return candidate != null && hasEditableStringState(candidate.getClass()) ? candidate : null;
+        return candidate != null && isEditorType(candidate.getClass(), editBoxName, multilineEditBoxName) ? candidate : null;
     }
 
-    private static Method textInputHitTest(Class<?> candidateType) {
-        for (String name : new String[] { "isMouseOver", "a_" }) {
-            for (Class<?> type = candidateType; type != null; type = type.getSuperclass()) {
-                try {
-                    Method method = type.getDeclaredMethod(name, double.class, double.class);
-                    if (method.getReturnType() == boolean.class) return accessible(method);
-                } catch (NoSuchMethodException ignored) {
-                    // Continue through the widget hierarchy and known mapped/obfuscated names.
-                }
-            }
+    static boolean isEditorType(Class<?> candidate, String singleLine, String multiLine) {
+        // World lists also have String and callback fields. Identify actual editors,
+        // including modded subclasses, before asking whether the touch landed inside.
+        for (Class<?> type = candidate; type != null; type = type.getSuperclass()) {
+            String name = type.getName();
+            if (name.equals(singleLine) || name.equals(multiLine)) return true;
         }
-        // Official client jars are obfuscated independently for each release. The editor's
-        // inherited hit-test name therefore is not stable, but its signature is: one instance
-        // method taking the pointer's two double coordinates and returning boolean. Menu input
-        // widgets do not expose another method with that signature in their hierarchy.
-        for (Class<?> type = candidateType; type != null; type = type.getSuperclass()) {
-            for (Method method : type.getDeclaredMethods()) {
-                Class<?>[] parameters = method.getParameterTypes();
-                if (method.getReturnType() == boolean.class && parameters.length == 2 &&
-                        parameters[0] == double.class && parameters[1] == double.class)
-                    return accessible(method);
-            }
-        }
-        return null;
-    }
-
-    private static boolean hasEditableStringState(Class<?> candidateType) {
-        boolean hasString = false;
-        boolean hasTextCallback = false;
-        for (Class<?> type = candidateType; type != null; type = type.getSuperclass()) {
-            for (Field field : type.getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers())) continue;
-                if (field.getType() == String.class) hasString = true;
-                String fieldType = field.getType().getName();
-                if (fieldType.equals("java.util.function.Consumer") ||
-                    fieldType.equals("java.util.function.Predicate") ||
-                    fieldType.equals("java.util.function.BiFunction"))
-                    hasTextCallback = true;
-            }
-        }
-        // Lists and narrator widgets may also retain labels as Strings. EditBox additionally
-        // owns value-change/filter/formatter callbacks; require that editor-specific state so a
-        // focused world list is never mistaken for a text field.
-        return hasString && hasTextCallback;
+        return false;
     }
 
     public static boolean dispatchMouseButton(int button, int action) {
