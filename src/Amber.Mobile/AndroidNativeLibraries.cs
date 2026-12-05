@@ -43,12 +43,33 @@ internal static class AndroidNativeLibraries
         return File.Exists(packaged) ? packaged : Path.Combine(runtimeRoot, name);
     }
 
-    public static string? ResolveEmulatorAngleRoot(
-        string runtimeNativeRoot,
-        string packagedLibraryRoot,
-        bool emulator)
+    public static string? ResolveModernAngleRoot(string runtimeRoot, string packagedRoot,
+        string gameRoot, bool emulator, bool vulkan12)
     {
-        if (!emulator) return null;
+        var root = FindAngleRoot(runtimeRoot, packagedRoot);
+        if (emulator || root is null) return root;
+        if (!vulkan12) return null;
+
+        var marker = Path.Combine(gameRoot, ".jay-angle-recovery");
+        var options = Path.Combine(gameRoot, "options.txt");
+        // Minecraft clears this flag once startup completes. After an interrupted
+        // startup, try the other backend. A clean start keeps the previous choice.
+        var usedAngle = File.Exists(marker);
+        var interrupted = File.Exists(options) && File.ReadLines(options).Contains("startedCleanly:false");
+        if (!interrupted) return usedAngle ? root : null;
+        if (usedAngle)
+        {
+            File.Delete(marker);
+            return null;
+        }
+        File.WriteAllText(marker, "1");
+        return root;
+    }
+
+    private static string? FindAngleRoot(
+        string runtimeNativeRoot,
+        string packagedLibraryRoot)
+    {
         foreach (var root in new[] { runtimeNativeRoot, packagedLibraryRoot })
         {
             if (File.Exists(Path.Combine(root, "libEGL_angle.so")) &&

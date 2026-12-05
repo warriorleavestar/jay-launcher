@@ -20,7 +20,7 @@ test -x "$cmake"
 test -x "$ninja"
 git clone --filter=blob:none --no-checkout https://github.com/glfw/glfw.git "$work/glfw"
 git -C "$work/glfw" checkout --detach "$source_commit"
-for patch in jay-android.patch android-egl-es.patch surface-resume.patch event-wait.patch; do
+for patch in jay-android.patch android-egl-es.patch surface-resume.patch event-wait.patch ime-callbacks.patch; do
   git -C "$work/glfw" apply --recount "$patch_dir/$patch"
 done
 
@@ -50,5 +50,8 @@ for library in "$output"/*/libglfw.so; do
   headers="$("$readelf" -lW "$library")"
   grep -q 'glfwCreateWindow$' <<<"$symbols"
   grep -q 'glfwPollEvents$' <<<"$symbols"
+  for symbol in glfwSetPreeditCallback glfwSetIMEStatusCallback glfwSetPreeditCursorRectangle; do
+    grep -q "GLOBAL.* ${symbol}$" <<<"$symbols"
+  done
   grep -q 'LOAD.*0x4000' <<<"$headers"
 done
