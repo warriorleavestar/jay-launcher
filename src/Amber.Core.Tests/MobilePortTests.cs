@@ -120,7 +120,7 @@ public sealed class MobilePortTests
     }
 
     [Fact]
-    public void AndroidEmulatorAngleUsesACompleteRuntimeOrPackagedLibrarySet()
+    public void ModernAndroidAngleRecoversAnUncleanStartOnlyWithAvailableLibrariesAndVulkan()
     {
         var root = Path.Combine(Path.GetTempPath(), "jay-angle-layout-" + Guid.NewGuid().ToString("N"));
         var runtime = Path.Combine(root, "runtime");
@@ -129,15 +129,26 @@ public sealed class MobilePortTests
         Directory.CreateDirectory(packaged);
         try
         {
-            Assert.Null(AndroidNativeLibraries.ResolveEmulatorAngleRoot(runtime, packaged, true));
+            Assert.Null(AndroidNativeLibraries.ResolveModernAngleRoot(runtime, packaged, root, emulator: true, vulkan12: false));
             File.WriteAllBytes(Path.Combine(packaged, "libEGL_angle.so"), [1]);
             File.WriteAllBytes(Path.Combine(packaged, "libGLESv2_angle.so"), [1]);
-            Assert.Equal(packaged, AndroidNativeLibraries.ResolveEmulatorAngleRoot(runtime, packaged, true));
-            Assert.Null(AndroidNativeLibraries.ResolveEmulatorAngleRoot(runtime, packaged, false));
+            Assert.Equal(packaged, AndroidNativeLibraries.ResolveModernAngleRoot(runtime, packaged, root, emulator: true, vulkan12: false));
+            Assert.Null(AndroidNativeLibraries.ResolveModernAngleRoot(runtime, packaged, root, emulator: false, vulkan12: true));
+
+            var options = Path.Combine(root, "options.txt");
+            File.WriteAllText(options, "startedCleanly:false\n");
+            Assert.Null(AndroidNativeLibraries.ResolveModernAngleRoot(runtime, packaged, root, false, false));
+            Assert.Equal(packaged, AndroidNativeLibraries.ResolveModernAngleRoot(runtime, packaged, root, false, true));
+            File.WriteAllText(options, "startedCleanly:true\n");
+            Assert.Equal(packaged, AndroidNativeLibraries.ResolveModernAngleRoot(runtime, packaged, root, false, true));
+
+            File.WriteAllText(options, "startedCleanly:false\n");
+            Assert.Null(AndroidNativeLibraries.ResolveModernAngleRoot(runtime, packaged, root, false, true));
+            Assert.False(File.Exists(Path.Combine(root, ".jay-angle-recovery")));
 
             File.WriteAllBytes(Path.Combine(runtime, "libEGL_angle.so"), [1]);
             File.WriteAllBytes(Path.Combine(runtime, "libGLESv2_angle.so"), [1]);
-            Assert.Equal(runtime, AndroidNativeLibraries.ResolveEmulatorAngleRoot(runtime, packaged, true));
+            Assert.Equal(runtime, AndroidNativeLibraries.ResolveModernAngleRoot(runtime, packaged, root, emulator: true, vulkan12: false));
         }
         finally
         {

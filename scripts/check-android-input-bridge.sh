@@ -114,6 +114,36 @@ if "$javap_bin" -classpath "$jar_path" -private net.minecraft.client.Minecraft \
   require container.txt "net.minecraft.world.inventory.Slot hoveredSlot;"
   require slot.txt "net.minecraft.world.item.ItemStack getItem();"
   require stack.txt "int getCount();"
+elif "$javap_bin" -classpath "$jar_path" -private fzz >"$work_dir/client-probe.txt" 2>/dev/null &&
+    grep -Fq 'static fzz A;' "$work_dir/client-probe.txt"; then
+  # 1.21.9 and 1.21.10 share these official client mappings.
+  dump fzz minecraft.txt
+  dump gaa mouse.txt
+  dump fzy keyboard.txt
+  dump gnq container.txt
+  dump dfe slot.txt
+  dump dhp stack.txt
+  dump hfk renderer.txt
+  dump cdv entity.txt
+  require minecraft.txt 'gaa n;'
+  require minecraft.txt 'fzy o;'
+  require minecraft.txt 'ftb O;'
+  require minecraft.txt 'gmj x;'
+  require minecraft.txt 'fof u;'
+  require minecraft.txt 'boolean bs();'
+  require minecraft.txt 'void bt();'
+  require minecraft.txt 'void d(boolean);'
+  require mouse.txt 'double i;'
+  require mouse.txt 'double j;'
+  require mouse.txt 'void a(long, gtj, int);'
+  require mouse.txt 'void b(long, double, double);'
+  require keyboard.txt 'void a(long, int, int, int, int);'
+  require keyboard.txt 'void a(long, int, int);'
+  require container.txt 'void a(dfe, int, int, ddr);'
+  require slot.txt 'int d;'
+  require stack.txt 'int q;'
+  require renderer.txt 'fzh o();'
+  require entity.txt 'foh h(float);'
 elif "$javap_bin" -classpath "$jar_path" -private gfj >/dev/null 2>&1; then
   dump gfj minecraft.txt
   dump hio game-mode.txt
@@ -164,7 +194,7 @@ elif "$javap_bin" -classpath "$jar_path" -private gfj >/dev/null 2>&1; then
   require container.txt "dji y;"
   require container.txt "dji b(double, double);"
   require container.txt "void a(dji, int, int, dhu);"
-  require slot.txt "int a;"
+  require slot.txt "int d;"
   require slot.txt "dlt g();"
   require stack.txt "int r;"
   require mouse-button.txt "gzd(int, int);"

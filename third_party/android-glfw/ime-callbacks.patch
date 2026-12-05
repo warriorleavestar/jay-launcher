@@ -1,0 +1,91 @@
+diff --git a/include/GLFW/glfw3.h b/include/GLFW/glfw3.h
+index 9c55ac9d..a46f2853 100644
+--- a/include/GLFW/glfw3.h
++++ b/include/GLFW/glfw3.h
+@@ -1918,4 +1918,12 @@ typedef void (* GLFWkeyfun)(GLFWwindow* window, int key, int scancode, int actio
+ typedef void (* GLFWcharfun)(GLFWwindow* window, unsigned int codepoint);
+ 
++// LWJGL IME extension used by Minecraft's GLFW clients on Android.
++#define GLFW_IME 0x00033007
++typedef void (* GLFWpreeditfun)(GLFWwindow*, int, unsigned int*, int, int*, int, int);
++typedef void (* GLFWimestatusfun)(GLFWwindow*);
++GLFWAPI GLFWpreeditfun glfwSetPreeditCallback(GLFWwindow*, GLFWpreeditfun);
++GLFWAPI GLFWimestatusfun glfwSetIMEStatusCallback(GLFWwindow*, GLFWimestatusfun);
++GLFWAPI void glfwSetPreeditCursorRectangle(GLFWwindow*, int, int, int, int);
++
+ /*! @brief The function pointer type for Unicode character with modifiers
+  *  callbacks.
+diff --git a/src/input.c b/src/input.c
+index 7b3b3402..8fe0098e 100644
+--- a/src/input.c
++++ b/src/input.c
+@@ -575,4 +575,6 @@ GLFWAPI int glfwGetInputMode(GLFWwindow* handle, int mode)
+         case GLFW_LOCK_KEY_MODS:
+             return window->lockKeyMods;
++        case GLFW_IME:
++            return window->imeEnabled;
+         case GLFW_RAW_MOUSE_MOTION:
+             return window->rawMouseMotion;
+@@ -667,4 +669,14 @@ GLFWAPI void glfwSetInputMode(GLFWwindow* handle, int mode, int value)
+         }
+ 
++        case GLFW_IME:
++            value = value ? GLFW_TRUE : GLFW_FALSE;
++            if (window->imeEnabled != value)
++            {
++                window->imeEnabled = value;
++                if (window->callbacks.imeStatus)
++                    window->callbacks.imeStatus(handle);
++            }
++            return;
++
+         case GLFW_RAW_MOUSE_MOTION:
+         {
+@@ -954,4 +966,30 @@ GLFWAPI GLFWkeyfun glfwSetKeyCallback(GLFWwindow* handle, GLFWkeyfun cbfun)
+ }
+ 
++GLFWAPI GLFWpreeditfun glfwSetPreeditCallback(GLFWwindow* handle, GLFWpreeditfun cbfun)
++{
++    _GLFWwindow* window = (_GLFWwindow*) handle;
++    assert(window != NULL);
++    _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
++    _GLFW_SWAP(GLFWpreeditfun, window->callbacks.preedit, cbfun);
++    return cbfun;
++}
++
++GLFWAPI GLFWimestatusfun glfwSetIMEStatusCallback(GLFWwindow* handle, GLFWimestatusfun cbfun)
++{
++    _GLFWwindow* window = (_GLFWwindow*) handle;
++    assert(window != NULL);
++    _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
++    _GLFW_SWAP(GLFWimestatusfun, window->callbacks.imeStatus, cbfun);
++    return cbfun;
++}
++
++GLFWAPI void glfwSetPreeditCursorRectangle(GLFWwindow* handle, int x, int y, int w, int h)
++{
++    // Jay's Android text editor owns the IME candidate window and delivers committed text.
++    assert(handle != NULL);
++    _GLFW_REQUIRE_INIT();
++    (void) handle; (void) x; (void) y; (void) w; (void) h;
++}
++
+ GLFWAPI GLFWcharfun glfwSetCharCallback(GLFWwindow* handle, GLFWcharfun cbfun)
+ {
+diff --git a/src/internal.h b/src/internal.h
+index bc874f82..1ef58bc9 100644
+--- a/src/internal.h
++++ b/src/internal.h
+@@ -556,4 +556,5 @@ struct _GLFWwindow
+     double              virtualCursorPosX, virtualCursorPosY;
+     GLFWbool            rawMouseMotion;
++    GLFWbool            imeEnabled;
+ 
+     _GLFWcontext        context;
+@@ -575,4 +576,6 @@ struct _GLFWwindow
+         GLFWkeyfun                key;
+         GLFWcharfun               character;
++        GLFWpreeditfun            preedit;
++        GLFWimestatusfun          imeStatus;
+         GLFWcharmodsfun           charmods;
+         GLFWdropfun               drop;

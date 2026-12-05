@@ -74,7 +74,9 @@ public final class TouchPick {
         final Method pick, camera, fov, plane, point, normalize, use, attack, kind;
         final boolean clientPick;
         Bindings(Class<?> client) throws ReflectiveOperationException {
-            boolean old = client.getName().equals("enn"), later = client.getName().equals("gfj");
+            boolean old = client.getName().equals("enn");
+            boolean v1219 = client.getName().equals("fzz");
+            boolean later = v1219 || client.getName().equals("gfj");
             boolean intermediary = client.getName().equals("net.minecraft.class_310");
             renderer = client.getField(intermediary ? "field_1773" : old ? "j" : later ? "i" : "gameRenderer");
             hit = client.getField(intermediary ? "field_1765" : old ? "w" : later ? "u" : "hitResult");
@@ -87,7 +89,7 @@ public final class TouchPick {
             pick.setAccessible(true);
             clientPick = picker.getDeclaringClass() == client;
             Method getCamera;
-            try { getCamera = gr.getMethod(intermediary ? "method_19418" : old ? "m" : later ? "p" : "mainCamera"); }
+            try { getCamera = gr.getMethod(intermediary ? "method_19418" : old ? "m" : v1219 ? "o" : later ? "p" : "mainCamera"); }
             catch (NoSuchMethodException e) { getCamera = gr.getMethod("getMainCamera"); }
             camera = getCamera;
             Class<?> cam = camera.getReturnType();
@@ -99,8 +101,8 @@ public final class TouchPick {
             point = plane.getReturnType().getMethod(intermediary ? "method_36427" : old || later ? "a" : "getPointOnPlane", float.class, float.class);
             normalize = point.getReturnType().getMethod(intermediary ? "method_1029" : old || later ? "d" : "normalize");
             kind = hit.getType().getMethod(intermediary ? "method_17783" : old ? "c" : later ? "d" : "getType");
-            use = client.getDeclaredMethod(intermediary ? "method_1583" : old ? "bs" : later ? "bv" : "startUseItem");
-            attack = client.getDeclaredMethod(intermediary ? "method_1536" : old ? "bj" : later ? "bu" : "startAttack");
+            use = client.getDeclaredMethod(intermediary ? "method_1583" : old ? "bs" : v1219 ? "bt" : later ? "bv" : "startUseItem");
+            attack = client.getDeclaredMethod(intermediary ? "method_1536" : old ? "bj" : v1219 ? "bs" : later ? "bu" : "startAttack");
             use.setAccessible(true);
             attack.setAccessible(true);
         }

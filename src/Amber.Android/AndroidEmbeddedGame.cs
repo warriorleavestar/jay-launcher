@@ -16,8 +16,8 @@ internal sealed record AndroidPreparedGame(
     string RuntimeRoot,
     string WorkingDirectory,
     string NativeRoot,
-    string PackagedNativeRoot,
     bool Sdl,
+    string? AngleRoot,
     EmbeddedJavaInvocation Invocation);
 
 /// <summary>Installs Mojang files and prepares the same launch command used by desktop Jay for an embedded JVM.</summary>
@@ -95,7 +95,7 @@ internal static class AndroidEmbeddedGame
         var sdl = UsesSdl(context, versionId);
         var packagedNativeRoot = context.ApplicationInfo!.NativeLibraryDir!;
         var nativeRoot = AndroidNativeLibraries.ResolveRoot(runtimeRoot, packagedNativeRoot,
-            requiredJava, allowPackagedFallback: sdl);
+            requiredJava, allowPackagedFallback: java25);
         RequireNativeFiles(nativeRoot, AndroidNativeLibraries.RequiredForJava(requiredJava));
         var sdlLibrary = sdl
             ? AndroidNativeLibraries.ResolveWindowLibrary(packagedNativeRoot, nativeRoot, "libSDL3.so")
@@ -123,16 +123,17 @@ internal static class AndroidEmbeddedGame
             "-Djay.minecraft.baseVersion=" + (version.Jar ?? versionId),
         };
 
+        if (java25)
+        {
+            extraJvm.Add("-Djna.boot.library.path=" + nativeRoot);
+            extraJvm.Add("-Djna.nounpack=true");
+            extraJvm.Add("-Dorg.lwjgl.spvc.libname=" + Path.Combine(nativeRoot, AndroidNativeLibraries.SpirvCross));
+            extraJvm.Add("-Dorg.lwjgl.shaderc.libname=" + Path.Combine(nativeRoot, AndroidNativeLibraries.Shaderc));
+        }
         if (sdl)
         {
             extraJvm.Add("-Dorg.lwjgl.sdl.libname=" + sdlLibrary);
             extraJvm.Add("-Dorg.lwjgl.vulkan.libname=/system/lib64/libvulkan.so");
-            extraJvm.Add("-Djna.boot.library.path=" + nativeRoot);
-            // Mojang's desktop JNA jar contains a glibc-linked Linux native. Android must
-            // use the matching libjnidispatch.so staged in our verified runtime instead.
-            extraJvm.Add("-Djna.nounpack=true");
-            extraJvm.Add("-Dorg.lwjgl.spvc.libname=" + Path.Combine(nativeRoot, AndroidNativeLibraries.SpirvCross));
-            extraJvm.Add("-Dorg.lwjgl.shaderc.libname=" + Path.Combine(nativeRoot, AndroidNativeLibraries.Shaderc));
             extraJvm.Add("-Dorg.lwjgl.opengl.libname=" + Path.Combine(nativeRoot, "libmobileglues.so"));
         }
         else extraJvm.Add("-Dorg.lwjgl.opengl.explicitInit=true");
@@ -160,7 +161,11 @@ internal static class AndroidEmbeddedGame
             sdl ? "nz.work.minecraft.jay.SdlMenuBootstrap" : "nz.work.minecraft.jay.AndroidGameBootstrap",
             [invocation.MainClass, .. invocation.Arguments],
             invocation.TransientDirectory);
-        return new AndroidPreparedGame(runtimeRoot, workDir, nativeRoot, packagedNativeRoot, sdl, invocation);
+        var angleRoot = java25 ? AndroidNativeLibraries.ResolveModernAngleRoot(
+            runtimeRoot: nativeRoot, packagedRoot: packagedNativeRoot, gameRoot: workDir,
+            emulator: global::Android.OS.Build.Hardware is "ranchu" or "goldfish",
+            vulkan12: context.PackageManager?.HasSystemFeature("android.hardware.vulkan.version", (1 << 22) | (2 << 12)) == true) : null;
+        return new AndroidPreparedGame(runtimeRoot, workDir, nativeRoot, sdl, angleRoot, invocation);
     }
 
     public static void Run(AndroidPreparedGame game)
@@ -169,16 +174,12 @@ internal static class AndroidEmbeddedGame
         var mobileGluesRoot = Path.Combine(game.WorkingDirectory, "mobileglues");
         Directory.CreateDirectory(mobileGluesRoot);
         var mobileGlues = Path.Combine(nativeRoot, "libmobileglues.so");
-        var angleRoot = AndroidNativeLibraries.ResolveEmulatorAngleRoot(
-            nativeRoot,
-            game.PackagedNativeRoot,
-            game.Sdl && global::Android.OS.Build.Hardware is ("ranchu" or "goldfish"));
-        bool emulatorAngle = angleRoot is not null;
+        var angleRoot = game.AngleRoot;
         foreach (var (name, value) in new (string Name, string Value)[]
         {
             ("MG_DIR_PATH", mobileGluesRoot),
             ("MG_ANGLE_DIR", angleRoot ?? ""),
-            ("JAY_EMULATOR_ANGLE", emulatorAngle ? "1" : "0"),
+            ("JAY_EMULATOR_ANGLE", angleRoot is null ? "0" : "1"),
             ("JAY_EGL_LIBRARY", mobileGlues),
             ("JAY_GL_LIBRARY", mobileGlues),
             ("SDL_OPENGL_LIBRARY", mobileGlues),

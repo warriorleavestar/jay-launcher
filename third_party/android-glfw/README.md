@@ -7,9 +7,14 @@ The patch connects GLFW's EGL-capable Null backend to Jay's owned Android
 Minecraft launcher.
 
 `android-egl-es.patch` keeps Minecraft's desktop OpenGL-facing GLFW contract,
-while creating the native Android context through OpenGL ES 3. MobileGlues then
-translates those desktop GL entry points onto that context. This is necessary
-because Android EGL does not advertise native desktop OpenGL configurations.
+selecting an Android-compatible EGL configuration. GLFW requests the desktop
+API and version from MobileGlues, which creates the backing GLES context.
+Binding GLES directly here makes LWJGL omit desktop entry points such as
+`glGetUniformBlockIndex` on GLES 3.0 devices.
+
+`ime-callbacks.patch` implements the GLFW IME callback registration and input
+mode used by Minecraft 26.2. Android's text editor handles composition and
+sends committed characters through the existing input bridge.
 
 GLFW is distributed under the zlib/libpng license in `LICENSE.md`. The Jay
 patch is part of Jay and is distributed under Jay's MIT license.
