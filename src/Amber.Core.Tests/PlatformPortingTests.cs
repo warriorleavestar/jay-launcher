@@ -87,13 +87,25 @@ public sealed class PlatformPortingTests : IDisposable
         Assert.Equal(OperatingSystem.IsWindows() || expected && UnixExitNetwork.Supported, PlatformFeatures.FullTrafficExit);
     }
 
+    private static string WaitForExecutablePath(Process process)
+    {
+        string? executable = null;
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            process.Refresh();
+            executable = process.MainModule?.FileName;
+            return executable != null;
+        }, TimeSpan.FromSeconds(5)), "The test process did not expose its executable path.");
+        return executable!;
+    }
+
     [UnixFact]
     public void StaleEasyTierProcessIsCleanedOnUnix()
     {
         if (OperatingSystem.IsWindows()) return;
         // A leftover: the Jay that started it is gone (an earlier process that had this pid, so the start time differs).
         using var process = Process.Start(new ProcessStartInfo("/bin/sleep", "30") { UseShellExecute = false })!;
-        var executable = process.MainModule!.FileName!;
+        var executable = WaitForExecutablePath(process);
         Assert.NotNull(EasyTierProcessTracker.Track(process, _root, executable, Environment.ProcessId, ownerStartTicks: 1));
 
         EasyTierProcessTracker.Cleanup(_root, executable);
@@ -115,7 +127,7 @@ public sealed class PlatformPortingTests : IDisposable
         using var process = Process.Start(new ProcessStartInfo("/bin/sleep", "30") { UseShellExecute = false })!;
         try
         {
-            var executable = process.MainModule!.FileName!;
+            var executable = WaitForExecutablePath(process);
             var record = EasyTierProcessTracker.Track(process, _root, executable, Environment.ProcessId, ownerStartTicks: 1)!;
             // A record from before the exact start mark: only the start time to go by.
             var lines = File.ReadAllLines(record).Take(5).ToArray();
@@ -144,7 +156,7 @@ public sealed class PlatformPortingTests : IDisposable
         using var process = Process.Start(new ProcessStartInfo("/bin/sleep", "30") { UseShellExecute = false })!;
         try
         {
-            var executable = process.MainModule!.FileName!;
+            var executable = WaitForExecutablePath(process);
             var record = EasyTierProcessTracker.Track(process, _root, executable, Environment.ProcessId, ownerStartTicks: 1)!;
             var lines = File.ReadAllLines(record);
             Assert.Equal(6, lines.Length);
@@ -174,7 +186,7 @@ public sealed class PlatformPortingTests : IDisposable
         using var process = Process.Start(new ProcessStartInfo("/bin/sleep", "30") { UseShellExecute = false })!;
         try
         {
-            var executable = process.MainModule!.FileName!;
+            var executable = WaitForExecutablePath(process);
             Assert.NotNull(EasyTierProcessTracker.Track(process, _root, executable));
             EasyTierProcessTracker.Cleanup(_root, executable);
             Assert.False(process.WaitForExit(500));
@@ -194,7 +206,7 @@ public sealed class PlatformPortingTests : IDisposable
         using var process = Process.Start(new ProcessStartInfo("/bin/sleep", "30") { UseShellExecute = false })!;
         try
         {
-            var executable = process.MainModule!.FileName!;
+            var executable = WaitForExecutablePath(process);
             var ownerTicks = otherJay.StartTime.ToUniversalTime().Ticks;
             Assert.NotNull(EasyTierProcessTracker.Track(process, _root, executable, otherJay.Id, ownerTicks));
 
