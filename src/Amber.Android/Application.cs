@@ -27,6 +27,7 @@ public sealed class Application : AvaloniaAndroidApplication<Amber.App.App>
 #pragma warning restore CS0618, CA1422
         Amber.Core.Launch.AndroidPreviewChannel.Configure(build, installed.VersionName!);
 #endif
+        LauncherService.ProcessorJava = (major, ct) => AndroidRuntimeStore.PrepareProcessorAsync(this, major, ct);
         var files = FilesDir!.AbsolutePath;
         Environment.SetEnvironmentVariable("AMBER_DATA_DIR", Path.Combine(files, "amber"));
         // The dedicated :game process does not create Avalonia's launcher view model, so it
