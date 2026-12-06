@@ -116,6 +116,33 @@ if "$javap_bin" -classpath "$jar_path" -private net.minecraft.client.Minecraft \
   require container.txt "net.minecraft.world.inventory.Slot hoveredSlot;"
   require slot.txt "net.minecraft.world.item.ItemStack getItem();"
   require stack.txt "int getCount();"
+elif "$javap_bin" -classpath "$jar_path" -private fgo >"$work_dir/client-probe.txt" 2>/dev/null &&
+    grep -Fq 'static fgo E;' "$work_dir/client-probe.txt"; then
+  # 1.21.1 still uses integer input callbacks, with its own client, mouse and screen names.
+  dump fgo minecraft.txt
+  dump fgp mouse.txt
+  dump fam window.txt
+  dump fod screen.txt
+  dump fot container.txt
+  dump crq slot.txt
+  dump cuq stack.txt
+  require minecraft.txt 'fgp n;'
+  require minecraft.txt 'fgn o;'
+  require minecraft.txt 'fod y;'
+  require minecraft.txt 'boolean bl();'
+  require minecraft.txt 'void bm();'
+  require mouse.txt 'double f;'
+  require mouse.txt 'double g;'
+  require mouse.txt 'void a(long, int, int, int);'
+  require mouse.txt 'void b(long, double, double);'
+  require window.txt 'long j();'
+  require window.txt 'int n();'
+  require window.txt 'int o();'
+  require screen.txt 'int m;'
+  require screen.txt 'int n;'
+  require container.txt 'void a(crq, int, int, cqe);'
+  require slot.txt 'cuq g();'
+  require stack.txt 'int o;'
 elif "$javap_bin" -classpath "$jar_path" -private fzz >"$work_dir/client-probe.txt" 2>/dev/null &&
     grep -Fq 'static fzz A;' "$work_dir/client-probe.txt"; then
   # 1.21.9 and 1.21.10 share these official client mappings.
