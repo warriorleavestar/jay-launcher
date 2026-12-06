@@ -39,6 +39,8 @@ build_one() {
 
 bash "$(dirname "$0")/fetch-android-lwjgl2.sh" "$output"
 
+bash "$(dirname "$0")/build-android-legacy-gl.sh" "$sdk" "$output" "$ndk"
+
 build_one arm64-v8a aarch64-linux-android26-clang
 build_one x86_64 x86_64-linux-android26-clang
 

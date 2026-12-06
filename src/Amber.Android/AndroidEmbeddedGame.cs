@@ -18,6 +18,7 @@ internal sealed record AndroidPreparedGame(
     string NativeRoot,
     bool Sdl,
     string? AngleRoot,
+    string? LegacyGraphicsRoot,
     EmbeddedJavaInvocation Invocation);
 
 /// <summary>Installs Mojang files and prepares the same launch command used by desktop Jay for an embedded JVM.</summary>
@@ -114,7 +115,12 @@ internal static class AndroidEmbeddedGame
             var abi = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64-v8a" : "x86_64";
             lwjglLibraryRoot = Path.Combine(cache, "lwjgl2", abi);
             Directory.CreateDirectory(lwjglLibraryRoot);
-            await CopyAssetAsync(context, $"lwjgl2/{abi}/liblwjgl64.so", Path.Combine(lwjglLibraryRoot, "liblwjgl64.so"), ct);
+            // LWJGL 2 resolves OpenAL in org.lwjgl.librarypath alongside its JNI library.
+            var openAl = Path.Combine(lwjglLibraryRoot, "libopenal.so");
+            if (!File.Exists(openAl))
+                File.CreateSymbolicLink(openAl, Path.Combine(nativeRoot, "libopenal.so"));
+            foreach (var file in new[] { "liblwjgl64.so", "libGL.so.1", "libEGL.so.1" })
+                await CopyAssetAsync(context, $"lwjgl2/{abi}/{file}", Path.Combine(lwjglLibraryRoot, file), ct);
         }
         var extraJvm = new List<string>
         {
@@ -187,7 +193,7 @@ internal static class AndroidEmbeddedGame
             runtimeRoot: nativeRoot, packagedRoot: packagedNativeRoot, gameRoot: workDir,
             emulator: global::Android.OS.Build.Hardware is "ranchu" or "goldfish",
             vulkan12: context.PackageManager?.HasSystemFeature("android.hardware.vulkan.version", (1 << 22) | (2 << 12)) == true) : null;
-        return new AndroidPreparedGame(runtimeRoot, workDir, nativeRoot, sdl, angleRoot, invocation);
+        return new AndroidPreparedGame(runtimeRoot, workDir, nativeRoot, sdl, angleRoot, lwjgl2 ? lwjglLibraryRoot : null, invocation);
     }
 
     public static void Run(AndroidPreparedGame game)
@@ -197,13 +203,23 @@ internal static class AndroidEmbeddedGame
         Directory.CreateDirectory(mobileGluesRoot);
         var mobileGlues = Path.Combine(nativeRoot, "libmobileglues.so");
         var angleRoot = game.AngleRoot;
+        var legacyRoot = game.LegacyGraphicsRoot;
+        if (legacyRoot is not null)
+        {
+            // Legacy Minecraft uploads packed BGRA pixels into RGBA textures.
+            NativeJvmHost.SetEnvironmentVariable("LIBGL_NOBGRA", "1");
+            NativeJvmHost.SetEnvironmentVariable("LIBGL_MIPMAP", "3");
+            NativeJvmHost.SetEnvironmentVariable("LIBGL_NOINTOVLHACK", "1");
+        }
+        var gl = legacyRoot is null ? mobileGlues : Path.Combine(legacyRoot, "libGL.so.1");
+        var egl = legacyRoot is null ? mobileGlues : Path.Combine(legacyRoot, "libEGL.so.1");
         foreach (var (name, value) in new (string Name, string Value)[]
         {
             ("MG_DIR_PATH", mobileGluesRoot),
             ("MG_ANGLE_DIR", angleRoot ?? ""),
             ("JAY_EMULATOR_ANGLE", angleRoot is null ? "0" : "1"),
-            ("JAY_EGL_LIBRARY", mobileGlues),
-            ("JAY_GL_LIBRARY", mobileGlues),
+            ("JAY_EGL_LIBRARY", egl),
+            ("JAY_GL_LIBRARY", gl),
             ("SDL_OPENGL_LIBRARY", mobileGlues),
         })
         {
@@ -229,7 +245,7 @@ internal static class AndroidEmbeddedGame
             error = NativeJvmHost.Preload(path);
             if (error is not null) throw new InvalidOperationException($"Could not load {library}: {error}");
         }
-        if (game.Invocation.VmOptions.Contains("-Djay.lwjgl2=true"))
+        if (legacyRoot is not null)
         {
             foreach (var library in new[] { "libawt.so", "libawt_headless.so", "libjawt.so" })
             {
@@ -238,12 +254,8 @@ internal static class AndroidEmbeddedGame
                 if (failure is not null) throw new InvalidOperationException($"{library}: {failure}");
             }
         }
-        foreach (var library in new[] { "libmobileglues.so" })
-        {
-            var path = Path.Combine(nativeRoot, library);
-            error = NativeJvmHost.PreloadLocal(path);
-            if (error is not null) throw new InvalidOperationException($"Could not load {library}: {error}");
-        }
+        error = legacyRoot is null ? NativeJvmHost.PreloadLocal(gl) : NativeJvmHost.Preload(gl);
+        if (error is not null) throw new InvalidOperationException($"Could not load {gl}: {error}");
         var (_, environment) = NativeJvmHost.Create(game.Invocation.VmOptions);
         NativeJvmHost.RunMain(environment, game.Invocation.MainClass, game.Invocation.Arguments);
     }

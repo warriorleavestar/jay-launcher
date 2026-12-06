@@ -20,7 +20,7 @@ test -x "$cmake"
 test -x "$ninja"
 git clone --filter=blob:none --no-checkout https://github.com/glfw/glfw.git "$work/glfw"
 git -C "$work/glfw" checkout --detach "$source_commit"
-for patch in jay-android.patch android-egl-es.patch surface-resume.patch event-wait.patch ime-callbacks.patch; do
+for patch in jay-android.patch android-egl-es.patch surface-resume.patch event-wait.patch ime-callbacks.patch android-monitor.patch; do
   git -C "$work/glfw" apply --recount "$patch_dir/$patch"
 done
 

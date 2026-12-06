@@ -985,7 +985,8 @@ public final class AndroidGameBootstrap {
         if (!prepareInputBridge()) return -1;
         try {
             Object minecraft = minecraft();
-            return minecraft != null && screen(minecraft) == null &&
+            if (minecraft == null) return -1;
+            return screen(minecraft) == null &&
                 (gameMode == null || gameMode.get(minecraft) != null) ? 1 : 0;
         } catch (ReflectiveOperationException | RuntimeException error) {
             return -1;
@@ -997,7 +998,7 @@ public final class AndroidGameBootstrap {
         if (!prepareInputBridge()) return -1;
         try {
             Object minecraft = minecraft();
-            if (minecraft == null) return 0;
+            if (minecraft == null) return -1;
             Object screen = screen(minecraft);
             return screen != null && focusedTextInput(screen) != null ? 1 : 0;
         } catch (ReflectiveOperationException | RuntimeException error) {
@@ -1173,7 +1174,14 @@ public final class AndroidGameBootstrap {
             }
             System.setProperty("fabric.systemLibraries", libraries.toString());
         }
-        if (!Boolean.getBoolean("jay.lwjgl2")) installGraphicsProvider();
+        if ("cpw.mods.bootstraplauncher.BootstrapLauncher".equals(args[0])) {
+            // ModLauncher owns LWJGL in a module layer. Let that copy load the JNI
+            // library and resolve GL through the Android renderer's GLX entry point.
+            System.setProperty("org.lwjgl.opengl.libname", System.getProperty("jay.gl.library"));
+            System.setProperty("org.lwjgl.opengl.explicitInit", "false");
+        } else if (!Boolean.getBoolean("jay.lwjgl2")) {
+            installGraphicsProvider();
+        }
 
         String mainClass = args[0];
         String[] gameArgs = Arrays.copyOfRange(args, 1, args.length);

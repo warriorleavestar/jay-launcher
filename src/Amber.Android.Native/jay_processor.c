@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <jni.h>
 #include <limits.h>
+#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,11 @@ typedef int (*launch_fn)(int, char **, int, const char **, int, const char **,
                          jboolean, jboolean, jboolean, jint);
 
 int main(int argc, char **argv) {
+#if defined(__aarch64__)
+    // The standalone HotSpot runtime stores native pointers without their top byte.
+    // The executable starts outside the app's zygote and has its own allocator.
+    mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, M_HEAP_TAGGING_LEVEL_NONE);
+#endif
     const char *home = getenv("JAVA_HOME");
     char library[PATH_MAX];
     if (!home || snprintf(library, sizeof(library), "%s/lib/libjli.so", home) >= (int)sizeof(library))
