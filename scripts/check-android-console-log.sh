@@ -21,7 +21,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class ConsoleLogTest {
+    static class Editor {}
+    static class MultiLineEditor {}
+    static class ModEditor extends Editor {}
+    static class WorldList {
+        String filter;
+        java.util.function.Consumer<String> listener;
+    }
+
     public static void main(String[] args) throws Exception {
+        String edit = Editor.class.getName();
+        String multi = MultiLineEditor.class.getName();
+        require(!AndroidGameBootstrap.isEditorType(WorldList.class, edit, multi),
+            "a world list with string and callback fields must not open the keyboard");
+        require(AndroidGameBootstrap.isEditorType(ModEditor.class, edit, multi),
+            "subclasses of a game editor must accept touch input");
+        require(AndroidGameBootstrap.isEditorType(MultiLineEditor.class, edit, multi),
+            "multiline editors must accept touch input");
         require(AndroidGameBootstrap.gameplayControlsState() == -1,
             "unknown Minecraft mappings must preserve native GLFW gameplay state");
         require(AndroidGameBootstrap.textInputFocusState() == -1,

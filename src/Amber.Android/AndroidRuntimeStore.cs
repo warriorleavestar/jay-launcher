@@ -105,6 +105,29 @@ internal static class AndroidRuntimeStore
         }
     }
 
+    internal static async Task<System.Diagnostics.ProcessStartInfo> PrepareProcessorAsync(
+        Context context, int major, CancellationToken ct)
+    {
+        if (!AndroidRuntimeChoice.IsSupported(major))
+            throw new NotSupportedException(Amber.Core.Localization.L.T("mobile.runtime.unsupported"));
+        var modern = AndroidRuntimeChoice.UsesJava25(major);
+        if (!IsInstalled(context, modern))
+        {
+            var descriptor = Descriptor(context, modern)
+                ?? throw new NotSupportedException(Amber.Core.Localization.L.T("mobile.runtime.unsupported"));
+            await InstallAsync(context, descriptor, modern, ct: ct);
+        }
+        var root = Root(context, modern);
+        var start = new System.Diagnostics.ProcessStartInfo(
+            Path.Combine(context.ApplicationInfo!.NativeLibraryDir!, "libjayprocessor.so"));
+        start.Environment["JAVA_HOME"] = root;
+        start.Environment["LD_LIBRARY_PATH"] = string.Join(Path.PathSeparator,
+            Path.Combine(root, "lib", "server"), Path.Combine(root, "lib"), Path.Combine(root, "native"));
+        start.ArgumentList.Add("-Djava.io.tmpdir=" + context.CacheDir!.AbsolutePath);
+        start.ArgumentList.Add("-Duser.home=" + context.FilesDir!.AbsolutePath);
+        return start;
+    }
+
     private static string CurrentArchitecture() => RuntimeInformation.ProcessArchitecture switch
     {
         System.Runtime.InteropServices.Architecture.Arm64 => "arm64-v8a",

@@ -1,0 +1,57 @@
+diff --git a/src/null_monitor.c b/src/null_monitor.c
+index d818f452..4c656c8b 100644
+--- a/src/null_monitor.c
++++ b/src/null_monitor.c
+@@ -38,6 +38,9 @@ static GLFWvidmode getVideoMode(void)
+     GLFWvidmode mode;
+     mode.width = 1920;
+     mode.height = 1080;
++#if defined(__ANDROID__)
++    _glfwGetAndroidSurfaceSize(&mode.width, &mode.height);
++#endif
+     mode.redBits = 8;
+     mode.greenBits = 8;
+     mode.blueBits = 8;
+diff --git a/src/null_platform.h b/src/null_platform.h
+index 74679cea..3325d028 100644
+--- a/src/null_platform.h
++++ b/src/null_platform.h
+@@ -200,6 +200,9 @@ typedef struct _GLFWlibraryNull
+     uint8_t         scancodes[GLFW_KEY_LAST + 1];
+ } _GLFWlibraryNull;
+ 
++#if defined(__ANDROID__)
++void _glfwGetAndroidSurfaceSize(int* width, int* height);
++#endif
+ void _glfwPollMonitorsNull(void);
+ 
+ GLFWbool _glfwConnectNull(int platformID, _GLFWplatform* platform);
+diff --git a/src/null_window.c b/src/null_window.c
+index 069e284d..00aa62d1 100644
+--- a/src/null_window.c
++++ b/src/null_window.c
+@@ -122,6 +122,24 @@ static GLFWbool connectJayBridge(void)
+            jayJavaChar && jayJavaLook && jayJavaInventorySplit;
+ }
+ 
++void _glfwGetAndroidSurfaceSize(int* width, int* height)
++{
++    if (!connectJayBridge())
++        return;
++    ANativeWindow* surface = jaySurfaceAcquire();
++    if (surface)
++    {
++        const int w = ANativeWindow_getWidth(surface);
++        const int h = ANativeWindow_getHeight(surface);
++        if (w > 0 && h > 0)
++        {
++            *width = w;
++            *height = h;
++        }
++        jaySurfaceRelease(surface);
++    }
++}
++
+ // SurfaceView may discard its BufferQueue while the world keeps ticking. Only
+ // the render thread can bind a replacement to the game's existing GL context.
+ GLFWbool _glfwPrepareAndroidSurface(_GLFWwindow* window)

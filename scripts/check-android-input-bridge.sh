@@ -71,6 +71,8 @@ if "$javap_bin" -classpath "$jar_path" -private net.minecraft.client.Minecraft \
   dump net.minecraft.client.gui.Gui gui.txt
   dump com.mojang.blaze3d.platform.Window window.txt
   dump net.minecraft.client.gui.screens.Screen screen.txt
+  dump net.minecraft.client.gui.components.EditBox edit-box.txt
+  dump net.minecraft.client.gui.components.MultiLineEditBox multiline-edit-box.txt
   dump net.minecraft.client.gui.screens.inventory.AbstractContainerScreen container.txt
   dump net.minecraft.world.inventory.Slot slot.txt
   dump net.minecraft.world.item.ItemStack stack.txt
@@ -114,6 +116,33 @@ if "$javap_bin" -classpath "$jar_path" -private net.minecraft.client.Minecraft \
   require container.txt "net.minecraft.world.inventory.Slot hoveredSlot;"
   require slot.txt "net.minecraft.world.item.ItemStack getItem();"
   require stack.txt "int getCount();"
+elif "$javap_bin" -classpath "$jar_path" -private fgo >"$work_dir/client-probe.txt" 2>/dev/null &&
+    grep -Fq 'static fgo E;' "$work_dir/client-probe.txt"; then
+  # 1.21.1 still uses integer input callbacks, with its own client, mouse and screen names.
+  dump fgo minecraft.txt
+  dump fgp mouse.txt
+  dump fam window.txt
+  dump fod screen.txt
+  dump fot container.txt
+  dump crq slot.txt
+  dump cuq stack.txt
+  require minecraft.txt 'fgp n;'
+  require minecraft.txt 'fgn o;'
+  require minecraft.txt 'fod y;'
+  require minecraft.txt 'boolean bl();'
+  require minecraft.txt 'void bm();'
+  require mouse.txt 'double f;'
+  require mouse.txt 'double g;'
+  require mouse.txt 'void a(long, int, int, int);'
+  require mouse.txt 'void b(long, double, double);'
+  require window.txt 'long j();'
+  require window.txt 'int n();'
+  require window.txt 'int o();'
+  require screen.txt 'int m;'
+  require screen.txt 'int n;'
+  require container.txt 'void a(crq, int, int, cqe);'
+  require slot.txt 'cuq g();'
+  require stack.txt 'int o;'
 elif "$javap_bin" -classpath "$jar_path" -private fzz >"$work_dir/client-probe.txt" 2>/dev/null &&
     grep -Fq 'static fzz A;' "$work_dir/client-probe.txt"; then
   # 1.21.9 and 1.21.10 share these official client mappings.
@@ -122,6 +151,8 @@ elif "$javap_bin" -classpath "$jar_path" -private fzz >"$work_dir/client-probe.t
   dump fzy keyboard.txt
   dump gnq container.txt
   dump dfe slot.txt
+  dump gdy edit-box.txt
+  dump gei multiline-edit-box.txt
   dump dhp stack.txt
   dump hfk renderer.txt
   dump cdv entity.txt
@@ -166,6 +197,8 @@ elif "$javap_bin" -classpath "$jar_path" -private gfj >/dev/null 2>&1; then
   dump gsb screen.txt
   dump gti container.txt
   dump dji slot.txt
+  dump gjn edit-box.txt
+  dump gjx multiline-edit-box.txt
   dump dlt stack.txt
   dump gzd mouse-button.txt
   dump fti block-hit.txt
@@ -223,6 +256,8 @@ else
   dump euq screen.txt
   dump evp container.txt
   dump ccx slot.txt
+  dump epr edit-box.txt
+  dump epy multiline-edit-box.txt
   dump cfz stack.txt
   dump eee block-hit.txt
   dump cbo click-type.txt
@@ -249,7 +284,7 @@ else
   require screen.txt "int h;"
   require container.txt "ccx r;"
   require container.txt "void a(ccx, int, int, cbo);"
-  require slot.txt "int a;"
+  require slot.txt "int e;"
   require slot.txt "cfz e();"
   require stack.txt "int s;"
   require click-type.txt "cbo a;"

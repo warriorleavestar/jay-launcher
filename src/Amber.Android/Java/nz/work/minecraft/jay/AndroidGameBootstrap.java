@@ -72,6 +72,9 @@ public final class AndroidGameBootstrap {
     private static Field screenWidth;
     private static Field screenHeight;
     private static Field screenFocused;
+    private static String editBoxName;
+    private static String multilineEditBoxName;
+    private static String editorHitTestName;
     private static Field slotId;
     private static Method slotGetItem;
     private static Field itemStackCount;
@@ -185,11 +188,15 @@ public final class AndroidGameBootstrap {
         if (inputBridgeFailed) return false;
         try {
             String bridgeKind;
+            boolean version1211 = "1.21.1".equals(System.getProperty("jay.minecraft.baseVersion"));
             if (fabricMainThread != null) {
                 ClassLoader loader = fabricMainThread.getContextClassLoader();
                 if (loader == AndroidGameBootstrap.class.getClassLoader()) return false;
-                prepareLegacy1201InputBridge(loader, true);
-                bridgeKind = "fabric-intermediary-1.20.1";
+                prepareIntegerMouseInputBridge(loader, true, version1211);
+                bridgeKind = "fabric-intermediary";
+            } else if (version1211) {
+                prepareIntegerMouseInputBridge(AndroidGameBootstrap.class.getClassLoader(), false, true);
+                bridgeKind = "legacy-1.21.1";
             } else {
                 try {
                     prepareNamedInputBridge();
@@ -200,7 +207,7 @@ public final class AndroidGameBootstrap {
                         prepareLegacyInputBridge("1.21.9".equals(baseVersion) || "1.21.10".equals(baseVersion));
                         bridgeKind = "legacy";
                     } catch (ClassNotFoundException olderClient) {
-                        prepareLegacy1201InputBridge(AndroidGameBootstrap.class.getClassLoader(), false);
+                        prepareIntegerMouseInputBridge(AndroidGameBootstrap.class.getClassLoader(), false, false);
                         bridgeKind = "legacy-1.20.1";
                     }
                 }
@@ -440,6 +447,9 @@ public final class AndroidGameBootstrap {
             screenWidth = accessible(screenType.getDeclaredField("width"));
             screenHeight = accessible(screenType.getDeclaredField("height"));
             screenFocused = accessible(eventHandlerType.getDeclaredField("focused"));
+            editBoxName = "net.minecraft.client.gui.components.EditBox";
+            multilineEditBoxName = "net.minecraft.client.gui.components.MultiLineEditBox";
+            editorHitTestName = "isMouseOver";
             containerHoveredSlot = slotAtMethod(containerScreenType, slotType);
             // Named Mojang mappings expose the menu slot identity as Slot.index. This is
             // distinct from Slot.slot, which is the backing Container index.
@@ -532,6 +542,9 @@ public final class AndroidGameBootstrap {
             screenWidth = accessible(screenType.getDeclaredField("o"));
             screenHeight = accessible(screenType.getDeclaredField("p"));
             screenFocused = focusedListenerField(screenType);
+            editBoxName = uses1219Mappings ? "gdy" : "gjn";
+            multilineEditBoxName = uses1219Mappings ? "gei" : "gjx";
+            editorHitTestName = "a_";
             containerHoveredSlot = accessible(containerScreenType.getDeclaredMethod(
                 "b", double.class, double.class));
             containerSlotClicked = accessible(containerScreenType.getDeclaredMethod(
@@ -543,50 +556,53 @@ public final class AndroidGameBootstrap {
             pickupAllClickType = accessible(clickType.getDeclaredField("g")).get(null);
     }
 
-    /** Official Mojang 1.20.1 client mappings (1.20.1-20230612.114412). */
-    private static void prepareLegacy1201InputBridge(ClassLoader loader, boolean intermediary) throws ReflectiveOperationException {
-            Class<?> minecraftType = Class.forName(intermediary ? "net.minecraft.class_310" : "enn", false, loader);
-            prepareGameplayState(minecraftType, intermediary ? "field_1761" : "r", intermediary ? "field_3715" : "f", intermediary ? "field_3717" : "i", intermediary ? "field_3716" : "h", intermediary ? "method_20539" : "c");
-            prepareMiningMesh(minecraftType, intermediary ? "field_3714" : "d", intermediary ? "field_1769" : "f", intermediary ? "field_4112" : "D", intermediary ? "method_3323" : "a", intermediary ? "field_4459" : "c");
-            Class<?> mouseType = Class.forName(intermediary ? "net.minecraft.class_312" : "eno", false, loader);
-            Class<?> keyboardType = Class.forName(intermediary ? "net.minecraft.class_309" : "enm", false, loader);
-            Class<?> windowType = Class.forName(intermediary ? "net.minecraft.class_1041" : "ehn", false, loader);
+    /** Integer-button GLFW clients, using official or Fabric intermediary names. */
+    private static void prepareIntegerMouseInputBridge(ClassLoader loader, boolean intermediary, boolean version1211) throws ReflectiveOperationException {
+            Class<?> minecraftType = Class.forName(intermediary ? "net.minecraft.class_310" : (version1211 ? "fgo" : "enn"), false, loader);
+            prepareGameplayState(minecraftType, intermediary ? "field_1761" : (version1211 ? "q" : "r"), intermediary ? "field_3715" : "f", intermediary ? "field_3717" : "i", intermediary ? "field_3716" : "h", intermediary ? "method_20539" : (version1211 ? "b" : "c"));
+            prepareMiningMesh(minecraftType, intermediary ? "field_3714" : "d", intermediary ? "field_1769" : "f", intermediary ? "field_4112" : (version1211 ? "y" : "D"), intermediary ? "method_3323" : "a", intermediary ? "field_4459" : "c");
+            Class<?> mouseType = Class.forName(intermediary ? "net.minecraft.class_312" : (version1211 ? "fgp" : "eno"), false, loader);
+            Class<?> keyboardType = Class.forName(intermediary ? "net.minecraft.class_309" : (version1211 ? "fgn" : "enm"), false, loader);
+            Class<?> windowType = Class.forName(intermediary ? "net.minecraft.class_1041" : (version1211 ? "fam" : "ehn"), false, loader);
 
-            minecraftInstance = accessible(minecraftType.getDeclaredField(intermediary ? "field_1700" : "F"));
+            minecraftInstance = accessible(minecraftType.getDeclaredField(intermediary ? "field_1700" : (version1211 ? "E" : "F")));
             minecraftMouse = accessible(minecraftType.getDeclaredField(intermediary ? "field_1729" : "n"));
             minecraftKeyboard = accessible(minecraftType.getDeclaredField(intermediary ? "field_1774" : "o"));
             minecraftWindow = accessible(minecraftType.getDeclaredField(intermediary ? "field_1704" : "Q"));
-            minecraftScreen = accessible(minecraftType.getDeclaredField(intermediary ? "field_1755" : "z"));
-            minecraftHitResult = accessible(minecraftType.getDeclaredField(intermediary ? "field_1765" : "w"));
-            mouseX = accessible(mouseType.getDeclaredField(intermediary ? "field_1795" : "e"));
-            mouseY = accessible(mouseType.getDeclaredField(intermediary ? "field_1794" : "f"));
-            windowHandle = accessible(windowType.getDeclaredMethod(intermediary ? "method_4490" : "i"));
-            windowWidth = accessible(windowType.getDeclaredMethod(intermediary ? "method_4480" : "m"));
-            windowHeight = accessible(windowType.getDeclaredMethod(intermediary ? "method_4507" : "n"));
-            windowGuiScale = optionalMethod(windowType, intermediary ? "method_4495" : "s");
+            minecraftScreen = accessible(minecraftType.getDeclaredField(intermediary ? "field_1755" : (version1211 ? "y" : "z")));
+            minecraftHitResult = accessible(minecraftType.getDeclaredField(intermediary ? "field_1765" : (version1211 ? "v" : "w")));
+            mouseX = accessible(mouseType.getDeclaredField(intermediary ? "field_1795" : (version1211 ? "f" : "e")));
+            mouseY = accessible(mouseType.getDeclaredField(intermediary ? "field_1794" : (version1211 ? "g" : "f")));
+            windowHandle = accessible(windowType.getDeclaredMethod(intermediary ? "method_4490" : (version1211 ? "j" : "i")));
+            windowWidth = accessible(windowType.getDeclaredMethod(intermediary ? "method_4480" : (version1211 ? "n" : "m")));
+            windowHeight = accessible(windowType.getDeclaredMethod(intermediary ? "method_4507" : (version1211 ? "o" : "n")));
+            windowGuiScale = optionalMethod(windowType, intermediary ? "method_4495" : (version1211 ? "t" : "s"));
             mouseMove = accessible(mouseType.getDeclaredMethod(intermediary ? "method_1600" : "b", long.class, double.class, double.class));
             mouseButton = accessible(mouseType.getDeclaredMethod(intermediary ? "method_1601" : "a", long.class, int.class, int.class, int.class));
             legacyIntegerMouseButtons = true;
             mouseScroll = accessible(mouseType.getDeclaredMethod(intermediary ? "method_1598" : "a", long.class, double.class, double.class));
             keyboardKey = accessible(keyboardType.getDeclaredMethod(intermediary ? "method_1466" : "a", long.class, int.class, int.class, int.class, int.class));
             keyboardChar = accessible(keyboardType.getDeclaredMethod(intermediary ? "method_1457" : "a", long.class, int.class, int.class));
-            startAttack = accessible(minecraftType.getDeclaredMethod(intermediary ? "method_1536" : "bj"));
-            startUseItem = accessible(minecraftType.getDeclaredMethod(intermediary ? "method_1583" : "bs"));
-            blockHitType = Class.forName(intermediary ? "net.minecraft.class_3965" : "eee", false, loader);
-            Class<?> screenType = Class.forName(intermediary ? "net.minecraft.class_437" : "euq", false, loader);
-            Class<?> eventHandlerType = Class.forName(intermediary ? "net.minecraft.class_362" : "eqr", false, loader);
-            containerScreenType = Class.forName(intermediary ? "net.minecraft.class_465" : "evp", false, loader);
-            Class<?> slotType = Class.forName(intermediary ? "net.minecraft.class_1735" : "ccx", false, loader);
-            Class<?> itemStackType = Class.forName(intermediary ? "net.minecraft.class_1799" : "cfz", false, loader);
-            Class<?> clickType = Class.forName(intermediary ? "net.minecraft.class_1713" : "cbo", false, loader);
-            screenWidth = accessible(screenType.getDeclaredField(intermediary ? "field_22789" : "g"));
-            screenHeight = accessible(screenType.getDeclaredField(intermediary ? "field_22790" : "h"));
+            startAttack = accessible(minecraftType.getDeclaredMethod(intermediary ? "method_1536" : (version1211 ? "bl" : "bj")));
+            startUseItem = accessible(minecraftType.getDeclaredMethod(intermediary ? "method_1583" : (version1211 ? "bm" : "bs")));
+            blockHitType = Class.forName(intermediary ? "net.minecraft.class_3965" : (version1211 ? "ewy" : "eee"), false, loader);
+            Class<?> screenType = Class.forName(intermediary ? "net.minecraft.class_437" : (version1211 ? "fod" : "euq"), false, loader);
+            Class<?> eventHandlerType = Class.forName(intermediary ? "net.minecraft.class_362" : (version1211 ? "fkg" : "eqr"), false, loader);
+            containerScreenType = Class.forName(intermediary ? "net.minecraft.class_465" : (version1211 ? "fot" : "evp"), false, loader);
+            Class<?> slotType = Class.forName(intermediary ? "net.minecraft.class_1735" : (version1211 ? "crq" : "ccx"), false, loader);
+            Class<?> itemStackType = Class.forName(intermediary ? "net.minecraft.class_1799" : (version1211 ? "cuq" : "cfz"), false, loader);
+            Class<?> clickType = Class.forName(intermediary ? "net.minecraft.class_1713" : (version1211 ? "cqe" : "cbo"), false, loader);
+            screenWidth = accessible(screenType.getDeclaredField(intermediary ? "field_22789" : (version1211 ? "m" : "g")));
+            screenHeight = accessible(screenType.getDeclaredField(intermediary ? "field_22790" : (version1211 ? "n" : "h")));
             screenFocused = accessible(eventHandlerType.getDeclaredField(intermediary ? "field_22780" : "a"));
+            editBoxName = intermediary ? "net.minecraft.class_342" : (version1211 ? "fiv" : "epr");
+            multilineEditBoxName = intermediary ? "net.minecraft.class_7529" : (version1211 ? "fje" : "epy");
+            editorHitTestName = intermediary ? "method_25405" : (version1211 ? "c" : "a_");
             containerHoveredSlot = slotAtMethod(containerScreenType, slotType);
             containerSlotClicked = accessible(containerScreenType.getDeclaredMethod(intermediary ? "method_2383" : "a", slotType, int.class, int.class, clickType));
-            slotId = accessible(slotType.getDeclaredField(intermediary ? "field_7875" : "a"));
-            slotGetItem = accessible(slotType.getDeclaredMethod(intermediary ? "method_7677" : "e"));
-            itemStackCount = accessible(itemStackType.getDeclaredField(intermediary ? "field_8031" : "s"));
+            slotId = accessible(slotType.getDeclaredField(intermediary ? "field_7874" : (version1211 ? "d" : "e")));
+            slotGetItem = accessible(slotType.getDeclaredMethod(intermediary ? "method_7677" : (version1211 ? "g" : "e")));
+            itemStackCount = accessible(itemStackType.getDeclaredField(intermediary ? "field_8031" : (version1211 ? "o" : "s")));
             pickupClickType = accessible(clickType.getDeclaredField(intermediary ? "field_7790" : "a")).get(null);
             pickupAllClickType = accessible(clickType.getDeclaredField(intermediary ? "field_7793" : "g")).get(null);
     }
@@ -969,25 +985,20 @@ public final class AndroidGameBootstrap {
         if (!prepareInputBridge()) return -1;
         try {
             Object minecraft = minecraft();
-            return minecraft != null && screen(minecraft) == null &&
+            if (minecraft == null) return -1;
+            return screen(minecraft) == null &&
                 (gameMode == null || gameMode.get(minecraft) != null) ? 1 : 0;
         } catch (ReflectiveOperationException | RuntimeException error) {
             return -1;
         }
     }
 
-    /**
-     * Reports whether Minecraft's current screen has focused a text-editing widget.
-     *
-     * Screen and widget names are obfuscated, so this deliberately follows the focused object
-     * stored by Screen's event-handler base class instead of naming EditBox. Edit widgets keep
-     * their editable value in a String field; ordinary focused buttons do not.
-     */
+    /** Reports whether the focused widget is a supported Minecraft text editor. */
     public static int textInputFocusState() {
         if (!prepareInputBridge()) return -1;
         try {
             Object minecraft = minecraft();
-            if (minecraft == null) return 0;
+            if (minecraft == null) return -1;
             Object screen = screen(minecraft);
             return screen != null && focusedTextInput(screen) != null ? 1 : 0;
         } catch (ReflectiveOperationException | RuntimeException error) {
@@ -1005,8 +1016,7 @@ public final class AndroidGameBootstrap {
             if (screen == null) return false;
             Object editor = focusedTextInput(screen);
             if (editor == null) return false;
-            Method hitTest = textInputHitTest(editor.getClass());
-            if (hitTest == null) return false;
+            Method hitTest = accessible(editor.getClass().getMethod(editorHitTestName, double.class, double.class));
             double x = Math.max(0.0, Math.min(1.0, normalizedX)) * screenWidth.getInt(screen);
             double y = Math.max(0.0, Math.min(1.0, normalizedY)) * screenHeight.getInt(screen);
             return Boolean.TRUE.equals(hitTest.invoke(editor, x, y));
@@ -1018,53 +1028,17 @@ public final class AndroidGameBootstrap {
     private static Object focusedTextInput(Object screen) throws ReflectiveOperationException {
         if (screenFocused == null) return null;
         Object candidate = screenFocused.get(screen);
-        return candidate != null && hasEditableStringState(candidate.getClass()) ? candidate : null;
+        return candidate != null && isEditorType(candidate.getClass(), editBoxName, multilineEditBoxName) ? candidate : null;
     }
 
-    private static Method textInputHitTest(Class<?> candidateType) {
-        for (String name : new String[] { "isMouseOver", "a_" }) {
-            for (Class<?> type = candidateType; type != null; type = type.getSuperclass()) {
-                try {
-                    Method method = type.getDeclaredMethod(name, double.class, double.class);
-                    if (method.getReturnType() == boolean.class) return accessible(method);
-                } catch (NoSuchMethodException ignored) {
-                    // Continue through the widget hierarchy and known mapped/obfuscated names.
-                }
-            }
+    static boolean isEditorType(Class<?> candidate, String singleLine, String multiLine) {
+        // World lists also have String and callback fields. Identify actual editors,
+        // including modded subclasses, before asking whether the touch landed inside.
+        for (Class<?> type = candidate; type != null; type = type.getSuperclass()) {
+            String name = type.getName();
+            if (name.equals(singleLine) || name.equals(multiLine)) return true;
         }
-        // Official client jars are obfuscated independently for each release. The editor's
-        // inherited hit-test name therefore is not stable, but its signature is: one instance
-        // method taking the pointer's two double coordinates and returning boolean. Menu input
-        // widgets do not expose another method with that signature in their hierarchy.
-        for (Class<?> type = candidateType; type != null; type = type.getSuperclass()) {
-            for (Method method : type.getDeclaredMethods()) {
-                Class<?>[] parameters = method.getParameterTypes();
-                if (method.getReturnType() == boolean.class && parameters.length == 2 &&
-                        parameters[0] == double.class && parameters[1] == double.class)
-                    return accessible(method);
-            }
-        }
-        return null;
-    }
-
-    private static boolean hasEditableStringState(Class<?> candidateType) {
-        boolean hasString = false;
-        boolean hasTextCallback = false;
-        for (Class<?> type = candidateType; type != null; type = type.getSuperclass()) {
-            for (Field field : type.getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers())) continue;
-                if (field.getType() == String.class) hasString = true;
-                String fieldType = field.getType().getName();
-                if (fieldType.equals("java.util.function.Consumer") ||
-                    fieldType.equals("java.util.function.Predicate") ||
-                    fieldType.equals("java.util.function.BiFunction"))
-                    hasTextCallback = true;
-            }
-        }
-        // Lists and narrator widgets may also retain labels as Strings. EditBox additionally
-        // owns value-change/filter/formatter callbacks; require that editor-specific state so a
-        // focused world list is never mistaken for a text field.
-        return hasString && hasTextCallback;
+        return false;
     }
 
     public static boolean dispatchMouseButton(int button, int action) {
@@ -1186,7 +1160,8 @@ public final class AndroidGameBootstrap {
             System.setProperty("max.bg.threads", Integer.toString(Math.max(1, (processors - 1) / 2)));
         }
         if (args[0].startsWith("net.fabricmc.") && args[0].endsWith(".KnotClient")) {
-            if ("1.20.1".equals(System.getProperty("jay.minecraft.baseVersion")))
+            String base = System.getProperty("jay.minecraft.baseVersion");
+            if ("1.20.1".equals(base) || "1.21.1".equals(base))
                 fabricMainThread = Thread.currentThread();
             // Knot must share the parent's LWJGL classes. A second copy tries to load
             // the same JNI library and also loses the OpenGL provider installed below.
@@ -1199,6 +1174,31 @@ public final class AndroidGameBootstrap {
             }
             System.setProperty("fabric.systemLibraries", libraries.toString());
         }
+        if ("cpw.mods.bootstraplauncher.BootstrapLauncher".equals(args[0])) {
+            // ModLauncher owns LWJGL in a module layer. Let that copy load the JNI
+            // library and resolve GL through the Android renderer's GLX entry point.
+            System.setProperty("org.lwjgl.opengl.libname", System.getProperty("jay.gl.library"));
+            System.setProperty("org.lwjgl.opengl.explicitInit", "false");
+        } else if (!Boolean.getBoolean("jay.lwjgl2")) {
+            installGraphicsProvider();
+        }
+
+        String mainClass = args[0];
+        String[] gameArgs = Arrays.copyOfRange(args, 1, args.length);
+        try {
+            Class.forName(mainClass).getMethod("main", String[].class).invoke(null, (Object)gameArgs);
+        } catch (InvocationTargetException wrapped) {
+            // Reflection otherwise hides Minecraft's real startup failure behind the generic
+            // InvocationTargetException seen by the JNI host. Print and rethrow the underlying
+            // exception so both logcat and Jay's launcher error identify the actionable cause.
+            Throwable cause = wrapped.getCause() == null ? wrapped : wrapped.getCause();
+            cause.printStackTrace(System.err);
+            if (cause instanceof Exception) throw (Exception)cause;
+            if (cause instanceof Error) throw (Error)cause;
+            throw new RuntimeException(cause);
+        }
+    }
+    private static void installGraphicsProvider() throws Exception {
         System.setProperty("org.lwjgl.opengl.explicitInit", "true");
 
         String lwjglPath = System.getProperty("org.lwjgl.libname");
@@ -1249,20 +1249,6 @@ public final class AndroidGameBootstrap {
             providerType.getClassLoader(), new Class<?>[] { sharedLibraryType }, handler);
         Class<?> gl = Class.forName("org.lwjgl.opengl.GL");
         gl.getMethod("create", providerType).invoke(null, provider);
-
-        String mainClass = args[0];
-        String[] gameArgs = Arrays.copyOfRange(args, 1, args.length);
-        try {
-            Class.forName(mainClass).getMethod("main", String[].class).invoke(null, (Object)gameArgs);
-        } catch (InvocationTargetException wrapped) {
-            // Reflection otherwise hides Minecraft's real startup failure behind the generic
-            // InvocationTargetException seen by the JNI host. Print and rethrow the underlying
-            // exception so both logcat and Jay's launcher error identify the actionable cause.
-            Throwable cause = wrapped.getCause() == null ? wrapped : wrapped.getCause();
-            cause.printStackTrace(System.err);
-            if (cause instanceof Exception) throw (Exception)cause;
-            if (cause instanceof Error) throw (Error)cause;
-            throw new RuntimeException(cause);
-        }
     }
+
 }

@@ -18,6 +18,7 @@ internal sealed record AndroidPreparedGame(
     string NativeRoot,
     bool Sdl,
     string? AngleRoot,
+    string? LegacyGraphicsRoot,
     EmbeddedJavaInvocation Invocation);
 
 /// <summary>Installs Mojang files and prepares the same launch command used by desktop Jay for an embedded JVM.</summary>
@@ -107,13 +108,27 @@ internal static class AndroidEmbeddedGame
 
         var cache = Path.Combine(context.CacheDir!.AbsolutePath, "game");
         Directory.CreateDirectory(cache);
+        var lwjgl2 = version.Libraries.Any(library => library.Name.StartsWith("org.lwjgl.lwjgl:lwjgl:2.", StringComparison.Ordinal));
+        var lwjglLibraryRoot = nativeRoot;
+        if (lwjgl2)
+        {
+            var abi = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64-v8a" : "x86_64";
+            lwjglLibraryRoot = Path.Combine(cache, "lwjgl2", abi);
+            Directory.CreateDirectory(lwjglLibraryRoot);
+            // LWJGL 2 resolves OpenAL in org.lwjgl.librarypath alongside its JNI library.
+            var openAl = Path.Combine(lwjglLibraryRoot, "libopenal.so");
+            if (!File.Exists(openAl))
+                File.CreateSymbolicLink(openAl, Path.Combine(nativeRoot, "libopenal.so"));
+            foreach (var file in new[] { "liblwjgl64.so", "libGL.so.1", "libEGL.so.1" })
+                await CopyAssetAsync(context, $"lwjgl2/{abi}/{file}", Path.Combine(lwjglLibraryRoot, file), ct);
+        }
         var extraJvm = new List<string>
         {
             "-Djava.home=" + runtimeRoot,
             "-Djava.io.tmpdir=" + cache,
             "-Duser.home=" + context.FilesDir.AbsolutePath,
             "-Dorg.lwjgl.system.allocator=system",
-            "-Dorg.lwjgl.librarypath=" + nativeRoot,
+            "-Dorg.lwjgl.librarypath=" + lwjglLibraryRoot,
             "-Dorg.lwjgl.libname=" + Path.Combine(nativeRoot, "liblwjgl.so"),
             "-Dorg.lwjgl.glfw.libname=" + glfw,
             "-Dorg.lwjgl.freetype.libname=" + Path.Combine(nativeRoot, "libfreetype.so"),
@@ -130,6 +145,7 @@ internal static class AndroidEmbeddedGame
             extraJvm.Add("-Dorg.lwjgl.spvc.libname=" + Path.Combine(nativeRoot, AndroidNativeLibraries.SpirvCross));
             extraJvm.Add("-Dorg.lwjgl.shaderc.libname=" + Path.Combine(nativeRoot, AndroidNativeLibraries.Shaderc));
         }
+        if (lwjgl2) extraJvm.Add("-Djay.lwjgl2=true");
         if (sdl)
         {
             extraJvm.Add("-Dorg.lwjgl.sdl.libname=" + sdlLibrary);
@@ -152,9 +168,21 @@ internal static class AndroidEmbeddedGame
             ExtraJvmArgs = [.. options.ExtraJvmArgs, .. extraJvm],
             LauncherName = "Jay Android",
         });
+        var compatibility = "";
+        if (lwjgl2)
+        {
+            var directory = Path.Combine(cache, "lwjgl2");
+            Directory.CreateDirectory(directory);
+            foreach (var jar in new[] { "lwjgl.jar", "lwjgl_util.jar" })
+            {
+                var path = Path.Combine(directory, jar);
+                await CopyAssetAsync(context, "lwjgl2/" + jar, path, ct);
+                compatibility += path + Path.PathSeparator;
+            }
+        }
         var vmOptions = invocation.VmOptions.Select(value =>
             value.StartsWith("-Djava.class.path=", StringComparison.Ordinal)
-                ? value + Path.PathSeparator + bootstrap
+                ? "-Djava.class.path=" + compatibility + value["-Djava.class.path=".Length..] + Path.PathSeparator + bootstrap
                 : value).ToArray();
         invocation = new EmbeddedJavaInvocation(
             vmOptions,
@@ -165,7 +193,7 @@ internal static class AndroidEmbeddedGame
             runtimeRoot: nativeRoot, packagedRoot: packagedNativeRoot, gameRoot: workDir,
             emulator: global::Android.OS.Build.Hardware is "ranchu" or "goldfish",
             vulkan12: context.PackageManager?.HasSystemFeature("android.hardware.vulkan.version", (1 << 22) | (2 << 12)) == true) : null;
-        return new AndroidPreparedGame(runtimeRoot, workDir, nativeRoot, sdl, angleRoot, invocation);
+        return new AndroidPreparedGame(runtimeRoot, workDir, nativeRoot, sdl, angleRoot, lwjgl2 ? lwjglLibraryRoot : null, invocation);
     }
 
     public static void Run(AndroidPreparedGame game)
@@ -175,13 +203,21 @@ internal static class AndroidEmbeddedGame
         Directory.CreateDirectory(mobileGluesRoot);
         var mobileGlues = Path.Combine(nativeRoot, "libmobileglues.so");
         var angleRoot = game.AngleRoot;
+        var legacyRoot = game.LegacyGraphicsRoot;
+        if (legacyRoot is not null)
+        {
+            // Legacy Minecraft uploads packed BGRA pixels into RGBA textures.
+            NativeJvmHost.SetEnvironmentVariable("LIBGL_NOBGRA", "1");
+        }
+        var gl = legacyRoot is null ? mobileGlues : Path.Combine(legacyRoot, "libGL.so.1");
+        var egl = legacyRoot is null ? mobileGlues : Path.Combine(legacyRoot, "libEGL.so.1");
         foreach (var (name, value) in new (string Name, string Value)[]
         {
             ("MG_DIR_PATH", mobileGluesRoot),
             ("MG_ANGLE_DIR", angleRoot ?? ""),
             ("JAY_EMULATOR_ANGLE", angleRoot is null ? "0" : "1"),
-            ("JAY_EGL_LIBRARY", mobileGlues),
-            ("JAY_GL_LIBRARY", mobileGlues),
+            ("JAY_EGL_LIBRARY", egl),
+            ("JAY_GL_LIBRARY", gl),
             ("SDL_OPENGL_LIBRARY", mobileGlues),
         })
         {
@@ -207,12 +243,17 @@ internal static class AndroidEmbeddedGame
             error = NativeJvmHost.Preload(path);
             if (error is not null) throw new InvalidOperationException($"Could not load {library}: {error}");
         }
-        foreach (var library in new[] { "libmobileglues.so" })
+        if (legacyRoot is not null)
         {
-            var path = Path.Combine(nativeRoot, library);
-            error = NativeJvmHost.PreloadLocal(path);
-            if (error is not null) throw new InvalidOperationException($"Could not load {library}: {error}");
+            foreach (var library in new[] { "libawt.so", "libawt_headless.so", "libjawt.so" })
+            {
+                var path = Path.Combine(game.RuntimeRoot, "lib", library);
+                var failure = NativeJvmHost.Preload(path);
+                if (failure is not null) throw new InvalidOperationException($"{library}: {failure}");
+            }
         }
+        error = legacyRoot is null ? NativeJvmHost.PreloadLocal(gl) : NativeJvmHost.Preload(gl);
+        if (error is not null) throw new InvalidOperationException($"Could not load {gl}: {error}");
         var (_, environment) = NativeJvmHost.Create(game.Invocation.VmOptions);
         NativeJvmHost.RunMain(environment, game.Invocation.MainClass, game.Invocation.Arguments);
     }
@@ -234,10 +275,19 @@ internal static class AndroidEmbeddedGame
 
     private static async Task CopyAssetAsync(Context context, string asset, string destination, CancellationToken ct)
     {
-        await using var input = context.Assets!.Open(asset);
-        await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 32 * 1024, true);
-        await input.CopyToAsync(output, ct);
-        await output.FlushAsync(ct);
+        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await using var input = context.Assets!.Open(asset);
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 32 * 1024, true))
+                await input.CopyToAsync(output, ct);
+            File.SetUnixFileMode(temporary, UnixFileMode.UserRead);
+            File.Move(temporary, destination, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 
     private static async Task CreateMobileOptionsIfMissingAsync(string gameRoot, CancellationToken ct)

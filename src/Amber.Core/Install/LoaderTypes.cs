@@ -52,7 +52,8 @@ public sealed record LoaderContext(
     Downloader Downloader,
     GameDirectory Dir,
     VanillaInstaller Vanilla,
-    Func<int, CancellationToken, Task<string>> JavaFor);
+    Func<int, CancellationToken, Task<string>> JavaFor,
+    Func<int, CancellationToken, Task<System.Diagnostics.ProcessStartInfo>>? ProcessorJava = null);
 
 public static class LoaderInstallers
 {

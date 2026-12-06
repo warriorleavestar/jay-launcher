@@ -21,6 +21,7 @@ public sealed class LauncherService : IDisposable
 
     /// <summary>For small requests (APIs, icons, config files). Has an overall timeout; don't use it for big downloads.</summary>
     public HttpClient Http => _http;
+    public static Func<int, CancellationToken, Task<System.Diagnostics.ProcessStartInfo>>? ProcessorJava { get; set; }
     public RoomSkins RoomSkins { get; } = new();
     public AppSettings Settings { get; }
     public AccountService Accounts { get; }
@@ -214,7 +215,7 @@ public sealed class LauncherService : IDisposable
         // Java belongs to Jay, not to one library folder. Share it when the player switches game directories;
         // JavaManager still scans the game folder as a migration fallback for runtimes from older builds.
         var java = new JavaManager(downloader, directory, AppSettings.DataDir) { AutoDownload = Settings.AutoJavaDownload };
-        var loaders = new LoaderContext(downloader, directory, installer, java.ForMajorAsync);
+        var loaders = new LoaderContext(downloader, directory, installer, java.ForMajorAsync, ProcessorJava);
         Modrinth = new ModrinthProvider(_http);
         NetworkPolicy.Register(Settings.CurseForgeApiRoot, NetworkCategory.ContentApi);
         CurseForge = new CurseForgeProvider(_http, CurseForgeKey,

@@ -157,18 +157,18 @@ public abstract partial class ForgeLikeInstaller(LoaderContext ctx) : ILoaderIns
 
         var required = Math.Max(vanilla.JavaVersion?.MajorVersion ?? 8, 8);
         progress?.Report(new(L.F("core.install.forge.preparejava", required)));
-        var java = await Ctx.JavaFor(required, ct);
+
 
         for (var i = 0; i < processors.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
             var name = processors[i]["jar"]!.GetValue<string>();
             progress?.Report(new(L.F("core.install.forge.runprocessor", i + 1, processors.Count, MavenCoordinate.Parse(name).Artifact), 100.0 * i / processors.Count));
-            await RunProcessorAsync(processors[i], data, java, vanilla, ct);
+            await RunProcessorAsync(processors[i], data, required, vanilla, ct);
         }
     }
 
-    private async Task RunProcessorAsync(JsonObject processor, Dictionary<string, string> data, string java, VersionJson vanilla, CancellationToken ct)
+    private async Task RunProcessorAsync(JsonObject processor, Dictionary<string, string> data, int required, VersionJson vanilla, CancellationToken ct)
     {
         var dir = Ctx.Dir;
         var outputs = new List<(string Path, string? Sha1)>();
@@ -197,14 +197,14 @@ public abstract partial class ForgeLikeInstaller(LoaderContext ctx) : ILoaderIns
         var classpath = (processor["classpath"] as JsonArray ?? [])
             .Select(c => dir.LibraryPath(MavenCoordinate.Parse(c!.GetValue<string>()).RelativePath)).Append(jar).ToList();
 
-        var psi = new ProcessStartInfo(java)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = dir.Root,
-        };
+        var psi = Ctx.ProcessorJava is { } createProcessor
+            ? await createProcessor(required, ct)
+            : new ProcessStartInfo(await Ctx.JavaFor(required, ct));
+        psi.RedirectStandardOutput = true;
+        psi.RedirectStandardError = true;
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+        psi.WorkingDirectory = dir.Root;
         psi.ArgumentList.Add("-cp");
         psi.ArgumentList.Add(string.Join(Path.PathSeparator, classpath));
         psi.ArgumentList.Add(ReadMainClass(jar));

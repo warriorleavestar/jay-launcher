@@ -26,6 +26,8 @@ build_one() {
   local abi="$1"
   local compiler="$2"
   mkdir -p "$output/$abi"
+  "$toolchain/bin/$compiler" -std=c17 -O2 -fPIE -pie -Wall -Wextra -Werror \
+    "$source_dir/jay_processor.c" -Wl,-z,max-page-size=16384 -ldl -o "$output/$abi/libjayprocessor.so"
   "$toolchain/bin/$compiler" \
     -std=c17 -O2 -fPIC -fvisibility=hidden -Wall -Wextra -Werror \
     -shared "$source_dir/jay_jvm_host.c" \
@@ -34,6 +36,10 @@ build_one() {
     -landroid -llog -ldl \
     -o "$output/$abi/libjayjvm.so"
 }
+
+bash "$(dirname "$0")/fetch-android-lwjgl2.sh" "$output"
+
+bash "$(dirname "$0")/build-android-legacy-gl.sh" "$sdk" "$output" "$ndk"
 
 build_one arm64-v8a aarch64-linux-android26-clang
 build_one x86_64 x86_64-linux-android26-clang
