@@ -208,8 +208,6 @@ internal static class AndroidEmbeddedGame
         {
             // Legacy Minecraft uploads packed BGRA pixels into RGBA textures.
             NativeJvmHost.SetEnvironmentVariable("LIBGL_NOBGRA", "1");
-            NativeJvmHost.SetEnvironmentVariable("LIBGL_MIPMAP", "3");
-            NativeJvmHost.SetEnvironmentVariable("LIBGL_NOINTOVLHACK", "1");
         }
         var gl = legacyRoot is null ? mobileGlues : Path.Combine(legacyRoot, "libGL.so.1");
         var egl = legacyRoot is null ? mobileGlues : Path.Combine(legacyRoot, "libEGL.so.1");
