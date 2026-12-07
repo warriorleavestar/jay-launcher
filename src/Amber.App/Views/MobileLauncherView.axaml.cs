@@ -32,8 +32,40 @@ public sealed partial class MobileLauncherView : UserControl
         AttachedToVisualTree += (_, _) => ApplyResponsiveShell(Bounds.Width, Bounds.Height);
     }
 
+    private bool _openMultiplayerWhenReady;
+
+    internal void OpenLibrary(Func<Task<ViewModels.MainViewModel>> load)
+    {
+        OpeningLibrary.IsVisible = true;
+        RetryOpening.Click += Retry;
+        _ = OpenAsync();
+
+        async Task OpenAsync()
+        {
+            RetryOpening.IsVisible = OpeningError.IsVisible = false;
+            OpeningProgress.IsVisible = true;
+            try
+            {
+                DataContext = await load();
+                OpeningLibrary.IsVisible = false;
+                RetryOpening.Click -= Retry;
+                if (_openMultiplayerWhenReady) UpdateGameNavigation(_resumeGame, true);
+            }
+            catch (Exception ex)
+            {
+                Amber.Core.Diagnostics.ExitTrail.Exception("Open Android library", ex);
+                OpeningProgress.IsVisible = false;
+                OpeningError.Text = ex.Message;
+                RetryOpening.IsVisible = OpeningError.IsVisible = true;
+            }
+        }
+
+        void Retry(object? sender, RoutedEventArgs e) => _ = OpenAsync();
+    }
+
     public void UpdateGameNavigation(Action? resumeGame, bool openMultiplayer)
     {
+        _openMultiplayerWhenReady = DataContext is null && (openMultiplayer || _openMultiplayerWhenReady);
         _resumeGame = resumeGame;
         _resumeGameButton.IsVisible = resumeGame is not null;
         if (openMultiplayer && DataContext is ViewModels.MainViewModel main)

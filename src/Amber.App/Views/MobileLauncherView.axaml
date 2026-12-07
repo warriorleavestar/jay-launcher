@@ -147,5 +147,12 @@
         <ContentControl x:Name="MobileUpdatePrompt" Content="{Binding Activity.UpdatePrompt}" />
       </Border>
     </Border>
+    <Border x:Name="OpeningLibrary" Grid.ColumnSpan="2" Background="{DynamicResource PageBg}" IsVisible="False">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="480">
+        <ProgressBar x:Name="OpeningProgress" Width="160" IsIndeterminate="True" />
+        <TextBlock x:Name="OpeningError" TextWrapping="Wrap" IsVisible="False" />
+        <Button x:Name="RetryOpening" Content="{l:T common.retry}" HorizontalAlignment="Center" IsVisible="False" />
+      </StackPanel>
+    </Border>
   </Grid>
 </UserControl>
