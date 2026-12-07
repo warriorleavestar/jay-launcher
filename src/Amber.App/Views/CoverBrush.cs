@@ -16,11 +16,13 @@ public sealed class CoverBrush : IValueConverter
 {
     public static readonly CoverBrush Instance = new();
 
-    private static readonly IBrush[] Brushes = Enumerable.Range(0, PixelCover.Palettes.Count).Select(slot => PixelBrush.Build(PixelCover.Layers(slot), PixelCover.Width, PixelCover.Height)).ToArray();
+    private static readonly Lazy<IBrush>[] Brushes = Enumerable.Range(0, PixelCover.Palettes.Count)
+        .Select(slot => new Lazy<IBrush>(() => PixelBrush.Build(PixelCover.Layers(slot), PixelCover.Width, PixelCover.Height)))
+        .ToArray();
 
-    public static IBrush For(int slot) => Brushes[((slot % Brushes.Length) + Brushes.Length) % Brushes.Length];
+    public static IBrush For(int slot) => Brushes[((slot % Brushes.Length) + Brushes.Length) % Brushes.Length].Value;
 
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is int slot ? For(slot) : Brushes[0];
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is int slot ? For(slot) : For(0);
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 

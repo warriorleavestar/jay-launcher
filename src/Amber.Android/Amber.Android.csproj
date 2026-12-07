@@ -16,6 +16,7 @@
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <JayClassPathSeparator>$([System.IO.Path]::PathSeparator)</JayClassPathSeparator>
     <JayTouchAsmJar>$(BaseIntermediateOutputPath)jay-asm/asm-9.9.1.jar</JayTouchAsmJar>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
   </PropertyGroup>
 
   <ItemGroup>
