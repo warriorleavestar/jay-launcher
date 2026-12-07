@@ -84,6 +84,19 @@
     <AndroidAsset Include="$(JayModernRuntimeDir)/SDL-LICENSE.txt" LogicalName="licenses/SDL-LICENSE.txt" Condition="'$(JaySdlRuntimeDir)' == ''" />
   </ItemGroup>
 
+  <!-- These modules are read on the UI thread during startup. Map their pages on
+       demand while keeping the runtime's compression descriptors for the rest. -->
+  <Target Name="MapAndroidStartupAssemblies" BeforeTargets="_CollectAssembliesToCompress">
+    <ItemGroup>
+      <_ShrunkUserAssemblies Update="@(_ShrunkUserAssemblies)" Condition="'%(_ShrunkUserAssemblies.Filename)' == 'Jay' Or '%(_ShrunkUserAssemblies.Filename)' == 'Amber.Core'">
+        <AndroidSkipCompression>true</AndroidSkipCompression>
+      </_ShrunkUserAssemblies>
+      <_ShrunkFrameworkAssemblies Update="@(_ShrunkFrameworkAssemblies)" Condition="'%(_ShrunkFrameworkAssemblies.Filename)' == 'Mono.Android' Or '%(_ShrunkFrameworkAssemblies.Filename)' == 'System.Private.CoreLib'">
+        <AndroidSkipCompression>true</AndroidSkipCompression>
+      </_ShrunkFrameworkAssemblies>
+    </ItemGroup>
+  </Target>
+
   <Target Name="BuildJayRuntimeProbe" AfterTargets="_ResolveAndroidTooling" BeforeTargets="_BuildApkEmbed">
     <PropertyGroup>
       <_JayProbeClasses>$(IntermediateOutputPath)jay-runtime-probe-classes</_JayProbeClasses>
