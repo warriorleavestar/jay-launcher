@@ -33,7 +33,10 @@ public sealed class Application : AvaloniaAndroidApplication<Amber.App.App>
         // The launcher loads its language when creating the view. Native game processes
         // also need it for touch settings, independently of whether the launcher is alive.
         if (!OperatingSystem.IsAndroidVersionAtLeast(28) || ProcessName != PackageName)
-            L.SetLanguage(AppSettings.Load().Language);
+        {
+            var settings = AppSettings.Load();
+            L.SetLanguage(settings.Language);
+        }
         Amber.App.App.MobileGameDirectory = Path.Combine(files, "minecraft");
         var activeGame = GetSharedPreferences("active-game", FileCreationMode.Private)!;
         Amber.App.App.MobileFindRunningWorld = () =>
