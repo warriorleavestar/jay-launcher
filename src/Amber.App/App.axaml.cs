@@ -105,34 +105,48 @@ public sealed class App : Application
         }
         else if (ApplicationLifetime is ISingleViewApplicationLifetime singleView)
         {
-            var settings = AppSettings.Load();
-            if (settings.IsFresh)
+            if (ApplicationLifetime is IActivityApplicationLifetime activity)
             {
-                settings.Language = "zh-Hans";
-                settings.FirstRunDone = true;
+                // Android also creates the application for native game processes. Build the
+                // launcher and plan save migration only when its activity requests the view.
+                activity.MainViewFactory = () => singleView.MainView ??= CreateMobileView();
             }
-            if (!string.IsNullOrWhiteSpace(MobileGameDirectory))
-                settings.GameDirectory = MobileGameDirectory;
-            settings.Save();
-            Amber.Core.Localization.L.SetLanguage(settings.Language);
-            settings.ReduceMotionMode = Amber.Core.Layout.MotionPreference.Migrate(settings.ReduceMotionMode, settings.ReduceMotion);
-            DensityService.Apply(settings.Density);
-            _mobileService = new LauncherService(settings);
-            if (OperatingSystem.IsAndroid())
+            else
             {
-                // Freeze the pre-upgrade roster before the library can create any new instances.
-                try { _mobileService.PreserveLegacyAndroidWorlds(_mobileService.Context, CancellationToken.None, planOnly: true); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                {
-                    // First launch retries and reports any persistent storage error in the task center.
-                }
+                singleView.MainView = CreateMobileView();
             }
-            UpdateNotifier.Start(_mobileService);
-            singleView.MainView = new MobileLauncherView
-            {
-                DataContext = new MainViewModel(_mobileService)
-            };
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private MobileLauncherView CreateMobileView()
+    {
+        var settings = AppSettings.Load();
+        if (settings.IsFresh)
+        {
+            settings.Language = "zh-Hans";
+            settings.FirstRunDone = true;
+        }
+        if (!string.IsNullOrWhiteSpace(MobileGameDirectory))
+            settings.GameDirectory = MobileGameDirectory;
+        settings.Save();
+        Amber.Core.Localization.L.SetLanguage(settings.Language);
+        settings.ReduceMotionMode = Amber.Core.Layout.MotionPreference.Migrate(settings.ReduceMotionMode, settings.ReduceMotion);
+        DensityService.Apply(settings.Density);
+        _mobileService = new LauncherService(settings);
+        if (OperatingSystem.IsAndroid())
+        {
+            // Freeze the pre-upgrade roster before the library can create any new instances.
+            try { _mobileService.PreserveLegacyAndroidWorlds(_mobileService.Context, CancellationToken.None, planOnly: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // First launch retries and reports any persistent storage error in the task center.
+            }
+        }
+        UpdateNotifier.Start(_mobileService);
+        return new MobileLauncherView
+        {
+            DataContext = new MainViewModel(_mobileService)
+        };
     }
 }
