@@ -38,6 +38,11 @@ public sealed class App : Application
     public override void Initialize()
     {
         StartupTrace.Mark("platform");
+        if (!OperatingSystem.IsAndroid()) LoadAppResources();
+    }
+
+    private void LoadAppResources()
+    {
         AvaloniaXamlLoader.Load(this);
         StartupTrace.Mark("theme");
     }
@@ -121,6 +126,7 @@ public sealed class App : Application
 
     private MobileLauncherView CreateMobileView()
     {
+        if (OperatingSystem.IsAndroid()) LoadAppResources();
         var settings = AppSettings.Load();
         if (settings.IsFresh)
         {

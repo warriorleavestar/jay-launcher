@@ -16,8 +16,6 @@
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <JayClassPathSeparator>$([System.IO.Path]::PathSeparator)</JayClassPathSeparator>
     <JayTouchAsmJar>$(BaseIntermediateOutputPath)jay-asm/asm-9.9.1.jar</JayTouchAsmJar>
-    <!-- Let Mono map assemblies directly on cold starts, including when storage is slow. -->
-    <AndroidEnableAssemblyCompression>false</AndroidEnableAssemblyCompression>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
   </PropertyGroup>
 
