@@ -146,7 +146,7 @@ internal sealed class UpdateNotifier : IDisposable
         if (!install || update.CriticalReason is null) choices.Add(new("later", L.T("update.notice.later"), IsDefault: install || page is null));
         if (install) choices.Add(new("install", L.T("tools.update.install")));
         if (!install || update.CriticalReason is null) choices.Add(new("skip", L.T("update.notice.skip")));
-        _service.Requests.Post(new RequestSpec(RequestKind, L.F("update.notice.title", version),
+        _service.Requests.Post(new RequestSpec(RequestKind, L.F("update.notice.title", update.DisplayVersion),
             install && update.CriticalReason is { } reason ? L.F("update.notice.critical", reason) : L.F(install ? "tools.update.ready" : page is null ? "update.notice.body_no_page" : "update.notice.body", UpdateChecker.CurrentVersion), choices, IsSafety: install, DedupeKey: key));
     }
 

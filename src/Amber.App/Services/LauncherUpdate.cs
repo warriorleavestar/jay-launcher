@@ -65,7 +65,7 @@ public static class LauncherUpdate
     {
         if (PackageFor(update) is not { } name) return;
         service.RevealUpdateTask();
-        service.Tasks.Start("update", L.F("tools.update.task", update.Info.Version), async (task, ct) =>
+        service.Tasks.Start("update", L.F("tools.update.task", update.DisplayVersion), async (task, ct) =>
         {
             CheckCanInstall(service);
             var stateDir = update.AndroidPreviewBuild.HasValue

@@ -16,6 +16,9 @@ public sealed record VerifiedUpdate(UpdateInfo Info, ReleaseCheck Check, IReadOn
     public bool IsVerified => Check.IsValid;
     public string? CriticalReason { get; init; }
     public int? AndroidPreviewBuild { get; init; }
+    // The fourth component of a signed Android preview tag is the package upgrade code.
+    public string DisplayVersion => AndroidPreviewBuild.HasValue && Version.TryParse(Info.Version, out var version) && version.Revision >= 0
+        ? version.ToString(3) : Info.Version;
 }
 
 /// <summary>
