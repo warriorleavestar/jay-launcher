@@ -51,12 +51,25 @@ jobs:
           --filter "FullyQualifiedName~ProcessBoundarySecurityTests|FullyQualifiedName~InputParsingSecurityTests|FullyQualifiedName~WorldImportTests|FullyQualifiedName~ServerStatusTests|FullyQualifiedName~SpeedTestServerTests|FullyQualifiedName~SpeedTestSecurityTests|FullyQualifiedName~NbtBudgetTests|FullyQualifiedName~TestMatrixTests|FullyQualifiedName~SystemMotionTests|FullyQualifiedName~InstallScriptTests"
           --logger "trx;LogFileName=security.trx" --results-directory ../out/security-tests
 
-      # Linux and macOS run the whole suite: tests with Unix-only bodies run nowhere else in CI.
-      - name: Full test suite
-        if: runner.os != 'Windows'
+      - name: Full test suite on Linux
+        if: runner.os == 'Linux'
         run: >-
           dotnet test Amber.Core.Tests -c Release
           --logger "trx;LogFileName=security.trx" --results-directory ../out/security-tests
+
+      - name: Build macOS tests
+        if: runner.os == 'macOS'
+        run: >-
+          dotnet build Amber.Core.Tests -c Release --disable-build-servers
+          -m:1 -p:UseSharedCompilation=false
+
+      - name: Full test suite on macOS
+        if: runner.os == 'macOS'
+        run: >-
+          dotnet test Amber.Core.Tests -c Release --no-build
+          --blame-hang-timeout 5m --blame-hang-dump-type none
+          --logger "console;verbosity=normal" --logger "trx;LogFileName=security.trx"
+          --results-directory ../out/security-tests
 
       - name: Upload security test results
         if: always()
