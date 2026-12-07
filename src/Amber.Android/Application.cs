@@ -30,12 +30,14 @@ public sealed class Application : AvaloniaAndroidApplication<Amber.App.App>
         LauncherService.ProcessorJava = (major, ct) => AndroidRuntimeStore.PrepareProcessorAsync(this, major, ct);
         var files = FilesDir!.AbsolutePath;
         Environment.SetEnvironmentVariable("AMBER_DATA_DIR", Path.Combine(files, "amber"));
-        // The dedicated :game process does not create Avalonia's launcher view model, so it
-        // never reaches App.OnFrameworkInitializationCompleted where the saved language is
-        // normally applied. Load it at process startup as well, otherwise every in-game touch
-        // setting remains in the fallback language after the player changes Jay's language.
-        var settings = AppSettings.Load();
-        L.SetLanguage(settings.Language);
+        // The launcher loads its language when creating the view. Native game processes
+        // also need it for touch settings, independently of whether the launcher is alive.
+        Amber.App.App.MobileGameProcess = OperatingSystem.IsAndroidVersionAtLeast(28) && ProcessName != PackageName;
+        if (!OperatingSystem.IsAndroidVersionAtLeast(28) || Amber.App.App.MobileGameProcess)
+        {
+            var settings = AppSettings.Load();
+            L.SetLanguage(settings.Language);
+        }
         Amber.App.App.MobileGameDirectory = Path.Combine(files, "minecraft");
         var activeGame = GetSharedPreferences("active-game", FileCreationMode.Private)!;
         Amber.App.App.MobileFindRunningWorld = () =>

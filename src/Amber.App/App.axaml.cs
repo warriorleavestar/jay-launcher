@@ -12,6 +12,7 @@ public sealed record MobileLaunchProgress(double? Fraction, string Detail, long?
 
 public sealed class App : Application
 {
+    public static bool MobileGameProcess { get; set; }
     private LauncherService? _mobileService;
 
     /// <summary>Set by the native mobile host so the full launcher uses the same game directory as the embedded runtime.</summary>
@@ -38,6 +39,7 @@ public sealed class App : Application
     public override void Initialize()
     {
         StartupTrace.Mark("platform");
+        if (MobileGameProcess) return;
         AvaloniaXamlLoader.Load(this);
         StartupTrace.Mark("theme");
     }
@@ -103,7 +105,7 @@ public sealed class App : Application
                 UpdateNotifier.Start(service);
             }
         }
-        else if (ApplicationLifetime is ISingleViewApplicationLifetime singleView)
+        else if (ApplicationLifetime is ISingleViewApplicationLifetime singleView && !MobileGameProcess)
         {
             var settings = AppSettings.Load();
             if (settings.IsFresh)
@@ -111,9 +113,11 @@ public sealed class App : Application
                 settings.Language = "zh-Hans";
                 settings.FirstRunDone = true;
             }
-            if (!string.IsNullOrWhiteSpace(MobileGameDirectory))
-                settings.GameDirectory = MobileGameDirectory;
-            settings.Save();
+            var directoryChanged = !string.IsNullOrWhiteSpace(MobileGameDirectory)
+                && settings.GameDirectory != MobileGameDirectory;
+            if (directoryChanged) settings.GameDirectory = MobileGameDirectory!;
+            if (!OperatingSystem.IsAndroid() || settings.IsFresh || directoryChanged || settings.AndroidUpdateChecksConfigured != true)
+                settings.Save();
             Amber.Core.Localization.L.SetLanguage(settings.Language);
             settings.ReduceMotionMode = Amber.Core.Layout.MotionPreference.Migrate(settings.ReduceMotionMode, settings.ReduceMotion);
             DensityService.Apply(settings.Density);
