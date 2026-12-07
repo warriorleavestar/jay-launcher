@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Markup.Xaml;
 using Avalonia.VisualTree;
 
 namespace Amber.App.Views;
@@ -16,7 +15,7 @@ public sealed partial class MobileLauncherView : UserControl
 
     public MobileLauncherView()
     {
-        AvaloniaXamlLoader.Load(this);
+        InitializeComponent();
         _pageHost = this.FindControl<ContentControl>("PageHost")
             ?? throw new InvalidOperationException("Mobile page host is missing.");
         _shellGrid = this.FindControl<Grid>("ShellGrid")
