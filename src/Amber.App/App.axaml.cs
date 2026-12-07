@@ -12,6 +12,7 @@ public sealed record MobileLaunchProgress(double? Fraction, string Detail, long?
 
 public sealed class App : Application
 {
+    public static bool MobileGameProcess { get; set; }
     private LauncherService? _mobileService;
 
     /// <summary>Set by the native mobile host so the full launcher uses the same game directory as the embedded runtime.</summary>
@@ -38,11 +39,7 @@ public sealed class App : Application
     public override void Initialize()
     {
         StartupTrace.Mark("platform");
-        if (!OperatingSystem.IsAndroid()) LoadAppResources();
-    }
-
-    private void LoadAppResources()
-    {
+        if (MobileGameProcess) return;
         AvaloniaXamlLoader.Load(this);
         StartupTrace.Mark("theme");
     }
@@ -108,53 +105,38 @@ public sealed class App : Application
                 UpdateNotifier.Start(service);
             }
         }
-        else if (ApplicationLifetime is ISingleViewApplicationLifetime singleView)
+        else if (ApplicationLifetime is ISingleViewApplicationLifetime singleView && !MobileGameProcess)
         {
-            if (ApplicationLifetime is IActivityApplicationLifetime activity)
+            var settings = AppSettings.Load();
+            if (settings.IsFresh)
             {
-                // Android also creates the application for native game processes. Build the
-                // launcher and plan save migration only when its activity requests the view.
-                activity.MainViewFactory = () => singleView.MainView ??= CreateMobileView();
+                settings.Language = "zh-Hans";
+                settings.FirstRunDone = true;
             }
-            else
+            var directoryChanged = !string.IsNullOrWhiteSpace(MobileGameDirectory)
+                && settings.GameDirectory != MobileGameDirectory;
+            if (directoryChanged) settings.GameDirectory = MobileGameDirectory!;
+            if (!OperatingSystem.IsAndroid() || settings.IsFresh || directoryChanged || settings.AndroidUpdateChecksConfigured != true)
+                settings.Save();
+            Amber.Core.Localization.L.SetLanguage(settings.Language);
+            settings.ReduceMotionMode = Amber.Core.Layout.MotionPreference.Migrate(settings.ReduceMotionMode, settings.ReduceMotion);
+            DensityService.Apply(settings.Density);
+            _mobileService = new LauncherService(settings);
+            if (OperatingSystem.IsAndroid())
             {
-                singleView.MainView = CreateMobileView();
+                // Freeze the pre-upgrade roster before the library can create any new instances.
+                try { _mobileService.PreserveLegacyAndroidWorlds(_mobileService.Context, CancellationToken.None, planOnly: true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // First launch retries and reports any persistent storage error in the task center.
+                }
             }
+            UpdateNotifier.Start(_mobileService);
+            singleView.MainView = new MobileLauncherView
+            {
+                DataContext = new MainViewModel(_mobileService)
+            };
         }
         base.OnFrameworkInitializationCompleted();
-    }
-
-    private MobileLauncherView CreateMobileView()
-    {
-        if (OperatingSystem.IsAndroid()) LoadAppResources();
-        var settings = AppSettings.Load();
-        if (settings.IsFresh)
-        {
-            settings.Language = "zh-Hans";
-            settings.FirstRunDone = true;
-        }
-        var directoryChanged = !string.IsNullOrWhiteSpace(MobileGameDirectory)
-            && settings.GameDirectory != MobileGameDirectory;
-        if (directoryChanged) settings.GameDirectory = MobileGameDirectory!;
-        if (!OperatingSystem.IsAndroid() || settings.IsFresh || directoryChanged || settings.AndroidUpdateChecksConfigured != true)
-            settings.Save();
-        Amber.Core.Localization.L.SetLanguage(settings.Language);
-        settings.ReduceMotionMode = Amber.Core.Layout.MotionPreference.Migrate(settings.ReduceMotionMode, settings.ReduceMotion);
-        DensityService.Apply(settings.Density);
-        _mobileService = new LauncherService(settings);
-        if (OperatingSystem.IsAndroid())
-        {
-            // Freeze the pre-upgrade roster before the library can create any new instances.
-            try { _mobileService.PreserveLegacyAndroidWorlds(_mobileService.Context, CancellationToken.None, planOnly: true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // First launch retries and reports any persistent storage error in the task center.
-            }
-        }
-        UpdateNotifier.Start(_mobileService);
-        return new MobileLauncherView
-        {
-            DataContext = new MainViewModel(_mobileService)
-        };
     }
 }

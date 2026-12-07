@@ -32,7 +32,8 @@ public sealed class Application : AvaloniaAndroidApplication<Amber.App.App>
         Environment.SetEnvironmentVariable("AMBER_DATA_DIR", Path.Combine(files, "amber"));
         // The launcher loads its language when creating the view. Native game processes
         // also need it for touch settings, independently of whether the launcher is alive.
-        if (!OperatingSystem.IsAndroidVersionAtLeast(28) || ProcessName != PackageName)
+        Amber.App.App.MobileGameProcess = OperatingSystem.IsAndroidVersionAtLeast(28) && ProcessName != PackageName;
+        if (!OperatingSystem.IsAndroidVersionAtLeast(28) || Amber.App.App.MobileGameProcess)
         {
             var settings = AppSettings.Load();
             L.SetLanguage(settings.Language);
