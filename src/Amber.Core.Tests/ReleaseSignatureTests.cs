@@ -37,6 +37,7 @@ public sealed class ReleaseSignatureTests : IDisposable
         ReleaseSignature.Verify(manifest, sums ?? SumsBytes, chain, tag, Own, highest).Verdict;
 
     [Theory]
+    [InlineData("v0.9.1.105", 105, 104, true)]
     [InlineData("v0.9.0.97", 97, 97, false)]
     [InlineData("v1.0.0.96", 96, 97, false)]
     [InlineData("v0.8.0.98", 98, 97, true)]
@@ -49,6 +50,11 @@ public sealed class ReleaseSignatureTests : IDisposable
         var result = await checker.CheckAsync(AndroidPreviewChannel.Feed, "0.9.0");
         Assert.Equal(offered, result?.IsVerified == true);
         Assert.Equal(offered ? sequence : (int?)null, result?.AndroidPreviewBuild);
+        if (offered)
+        {
+            Assert.Equal(tag[1..], result!.Info.Version);
+            Assert.Equal(Version.Parse(tag[1..]).ToString(3), result.DisplayVersion);
+        }
         Assert.False(File.Exists(Path.Combine(_dir, UpdateCheck.StateFileName)));
     }
 

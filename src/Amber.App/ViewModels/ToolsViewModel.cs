@@ -222,7 +222,7 @@ public sealed partial class ToolsViewModel : PageViewModel
         if (!update.IsVerified) return (L.F("tools.update.unverified", update.Info.Version, UpdateCheck.Explain(update.Check.Verdict)), null);
         // Only a page Jay can vouch for: the feed's html_url is not covered by the signatures.
         var page = AutoUpdateCheck.ReleasePage(feed, update);
-        var status = L.F("tools.update.available", update.Info.Version, UpdateChecker.CurrentVersion);
+        var status = L.F("tools.update.available", update.DisplayVersion, UpdateChecker.CurrentVersion);
         return (page is null ? status + " " + L.T("tools.update.no_page") : status, page);
     }
 
@@ -266,7 +266,7 @@ public sealed partial class ToolsViewModel : PageViewModel
             var (status, page) = DescribeUpdate(feed, update);
             // A verified release with an installer for this platform is offered as Download and update instead of a page.
             if (update != null && LauncherUpdate.PackageFor(update) != null)
-                return (L.F("tools.update.available", update.Info.Version, currentVersion), null, update);
+                return (L.F("tools.update.available", update.DisplayVersion, currentVersion), null, update);
             return (status, page, null);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidDataException
