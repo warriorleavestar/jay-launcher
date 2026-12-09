@@ -39,6 +39,7 @@ public sealed class LauncherService : IDisposable
     public ModrinthProvider Modrinth { get; private set; } = null!;
     public CurseForgeProvider CurseForge { get; private set; } = null!;
     public ContentInstaller ContentInstaller => Context.ContentInstaller;
+    internal SelectPackFile? SelectManualPackFile { get; set; }
     public ModpackService Modpacks => Context.Modpacks;
 
     /// <summary>ctx 的游戏目录还是当前的游戏目录（期间只换了下载源之类的也算）。</summary>

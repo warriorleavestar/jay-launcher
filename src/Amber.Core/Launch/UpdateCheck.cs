@@ -103,6 +103,14 @@ public sealed class UpdateCheck(HttpClient http, string dataDir, TrustList? trus
             throw new InvalidDataException(L.T("tools.download.invalid_url"));
         using var doc = JsonDocument.Parse(await http.GetStringAsync(feed, ct));
         var root = doc.RootElement;
+        if (AutoUpdateCheck.IsOfficial(feedUrl) && !IsLauncherTag(root))
+        {
+            // A runtime/component release can occupy GitHub's "latest" slot.
+            // Only the release metadata is selected here; normal trustee verification follows.
+            var launcher = await FindPublishedLauncherAsync(ct);
+            if (launcher is null) return null;
+            root = launcher.Value;
+        }
         var tag = Text(root, "tag_name") ?? throw new InvalidDataException(L.T("core.launch.update.missingversion"));
         int? previewBuild = null;
         if (_installedPreviewBuild is { } installed)
@@ -233,6 +241,25 @@ public sealed class UpdateCheck(HttpClient http, string dataDir, TrustList? trus
     });
 
     /// <summary>The string value of <paramref name="name"/>, or null when the element is not an object or the value is not a string.</summary>
+    private static bool IsLauncherTag(JsonElement release) =>
+        Text(release, "tag_name") is { Length: > 1 } tag && tag[0] == 'v'
+        && Version.TryParse(tag[1..], out var version) && version.Build >= 0 && version.Revision < 0;
+
+    private async Task<JsonElement?> FindPublishedLauncherAsync(CancellationToken ct)
+    {
+        var releases = AutoUpdateCheck.OfficialFeed[..^"/latest".Length];
+        for (int page = 1; ; page++)
+        {
+            using var doc = JsonDocument.Parse(await http.GetStringAsync($"{releases}?per_page=100&page={page}", ct));
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) throw new InvalidDataException(L.T("core.launch.update.missingversion"));
+            foreach (var release in doc.RootElement.EnumerateArray())
+                if (IsLauncherTag(release) && release.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.False
+                    && release.TryGetProperty("prerelease", out var preview) && preview.ValueKind == JsonValueKind.False)
+                    return release.Clone();
+            if (doc.RootElement.GetArrayLength() < 100) return null;
+        }
+    }
+
     private static string? Text(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()

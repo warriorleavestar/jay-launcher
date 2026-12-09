@@ -46,6 +46,11 @@ done
 iconutil -c icns "$stage/Jay.iconset" -o "$resources/Jay.icns"
 
 version="$(sed -n 's:.*<Version>\([^<]*\)</Version>.*:\1:p' "$root/src/Directory.Build.props" | head -1)"
+if [[ -f "$macos/jay-bundle-version.txt" ]]; then
+    version="$(cat "$macos/jay-bundle-version.txt")"
+    rm "$macos/jay-bundle-version.txt"
+fi
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid Mac application version" >&2; exit 1; }
 cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

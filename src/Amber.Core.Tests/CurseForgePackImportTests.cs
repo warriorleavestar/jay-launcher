@@ -115,6 +115,28 @@ public sealed class CurseForgePackImportTests : IDisposable
         Assert.True(File.Exists(_dir.VersionJsonPath("1.21.1")));
     }
 
+    [Theory]
+    [InlineData("CurseForge")]
+    [InlineData("MCBBS")]
+    public async Task PickingExactFileResumesSameImportAfterWrongSelection(string format)
+    {
+        var wrong = Path.Combine(_root, "wrong.jar");
+        var right = Path.Combine(_root, "downloaded.jar");
+        await File.WriteAllTextAsync(wrong, "wrong");
+        await File.WriteAllTextAsync(right, "hello");
+        var attempts = new List<bool>();
+        var id = await _packs.ImportAsync(Pack(format, "wrong"), "Fresh", _dir.VersionDir,
+            selectFile: (file, mismatch, _) =>
+            {
+                Assert.Equal("456", file.FileId);
+                attempts.Add(mismatch);
+                return Task.FromResult<string?>(mismatch ? right : wrong);
+            });
+        Assert.Equal(new[] { false, true }, attempts);
+        Assert.Equal("hello", await File.ReadAllTextAsync(Path.Combine(_dir.VersionDir(id), "mods", "example.jar")));
+        Assert.Equal(0, _handler.FileDownloads);
+    }
+
     [Fact]
     public async Task AllowedCurseForgeFileIsDownloadedBeforeOverrideWins()
     {

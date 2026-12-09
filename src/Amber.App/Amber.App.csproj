@@ -54,4 +54,7 @@
     <ProjectReference Include="..\Amber.Core\Amber.Core.csproj" />
   </ItemGroup>
 
+  <Target Name="WriteMacBundleVersion" AfterTargets="Publish" Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('osx-'))">
+    <WriteLinesToFile File="$(PublishDir)/jay-bundle-version.txt" Lines="$(Version)" Overwrite="true" />
+  </Target>
 </Project>
