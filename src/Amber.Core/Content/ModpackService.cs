@@ -101,6 +101,8 @@ public sealed partial class ModpackService(LoaderContext ctx, ModrinthProvider m
         var info = Inspect(zip);
         if (info.IsMixed && (mixedRefusal is null ? L.F("core.content.modpack.mixed_unsupported", MixedLoaders(info)) : mixedRefusal(info)) is { } refusal)
             throw new InvalidDataException(refusal);
+        if (info.Format == "CurseForge" && info.FileCount > 0 && !curseForge.CanRequest)
+            throw new MissingApiKeyException();
         name = name.Trim();
         if (string.IsNullOrEmpty(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new ArgumentException(L.F("core.content.modpack.invalidname", name));
         InstanceInstallDirectory.CheckBase(ctx.Dir, name, info.McVersion);

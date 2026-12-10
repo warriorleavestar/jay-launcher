@@ -17,6 +17,7 @@ public sealed class CurseForgePackImportTests : IDisposable
     private readonly HttpClient _http;
     private readonly GameDirectory _dir;
     private readonly ModpackService _packs;
+    private string? _apiKey = "test-key";
 
     public CurseForgePackImportTests()
     {
@@ -27,7 +28,16 @@ public sealed class CurseForgePackImportTests : IDisposable
         var downloader = new Downloader(_http, SourceChain.OfficialFirst) { RetriesPerSource = 1 };
         var context = new LoaderContext(downloader, _dir, new VanillaInstaller(downloader, _dir),
             (_, _) => throw new InvalidOperationException("测试不应执行 Java"));
-        _packs = new ModpackService(context, new ModrinthProvider(_http), new CurseForgeProvider(_http, () => "test-key"));
+        _packs = new ModpackService(context, new ModrinthProvider(_http), new CurseForgeProvider(_http, () => _apiKey));
+    }
+
+    [Fact]
+    public async Task MissingKeyIsReportedBeforePreparingTheGameDirectory()
+    {
+        _apiKey = null;
+        await Assert.ThrowsAsync<MissingApiKeyException>(() => _packs.ImportAsync(
+            Pack("CurseForge", "hello"), "Fresh", _ => throw new InvalidOperationException("Installer started")));
+        Assert.False(Directory.Exists(_dir.VersionDir("Fresh")));
     }
 
     public void Dispose()
