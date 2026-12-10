@@ -7,6 +7,9 @@
   -->
   <PropertyGroup>
     <Version>0.8.0</Version>
+    <!-- Mac website builds have their own patch cadence until the shared release catches up. -->
+    <MacPreviewVersion>0.9.3</MacPreviewVersion>
+    <Version Condition="'$(JayMacPreview)' == 'true' And $([MSBuild]::VersionLessThan('$(Version)', '$(MacPreviewVersion)'))">$(MacPreviewVersion)</Version>
     <!-- Android versionCode / iOS CFBundleVersion 必须是递增整数；移动端工程都从这里读取。 -->
     <MobileApplicationVersion>96</MobileApplicationVersion>
     <Product>Jay</Product>
