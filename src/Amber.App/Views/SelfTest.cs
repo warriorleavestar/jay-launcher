@@ -113,6 +113,13 @@ internal sealed partial class SelfTest(MainWindow window, MainViewModel main, st
                     .Any(b => b.IsEffectivelyVisible && Equals(b.Content, L.T("tools.update.install"))) &&
                     Press(update.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && Equals(b.Content, L.T("update.notice.later")))));
                 Check("Deferring resolves the notice and closes the window", await WaitAsync(() => offer.Choice == "later" && !update.IsVisible, 4));
+                var retries = 0;
+                service.Tasks.Start("update", title, (_, _) => Task.FromResult(Amber.Core.Activity.TaskOutcome.Failure(
+                    L.T("tools.update.open_installer_failed"))), retry: () => retries++);
+                service.RevealUpdateTask();
+                var retry = await FindAsync<Button>(b => Equals(b.Content, L.T("common.retry")) && b.DataContext is TaskItem);
+                Check("Installer handoff failure offers a working retry", Press(retry) && await WaitAsync(() => retries == 1, 3));
+                main.Activity.Close();
                 Log("DONE");
                 window.Close();
                 return;

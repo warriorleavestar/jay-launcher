@@ -120,9 +120,9 @@ public sealed class ContentInstaller(Downloader downloader, IReadOnlyDictionary<
                 var temp = Path.Combine(targetDir, Guid.NewGuid().ToString("N") + ".part");
                 try
                 {
-                    await using (var source = File.OpenRead(selected))
+                    await using (var source = OpenSelectedFile(selected))
                     {
-                        if (file.Size > 0 && source.Length != file.Size) { mismatch = true; continue; }
+                        if (source is null || file.Size > 0 && source.Length != file.Size) { mismatch = true; continue; }
                         await using var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                         await source.CopyToAsync(output, ct);
                     }
@@ -134,6 +134,13 @@ public sealed class ContentInstaller(Downloader downloader, IReadOnlyDictionary<
             }
         }
         return items;
+    }
+
+    private static FileStream? OpenSelectedFile(string path)
+    {
+        // A browser may move a partial download after the picker returns.
+        try { return File.OpenRead(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static async Task<bool> MatchesAsync(string path, ContentFile file, CancellationToken ct) =>

@@ -130,9 +130,9 @@ public sealed class CurseForgePackImportTests : IDisposable
             {
                 Assert.Equal("456", file.FileId);
                 attempts.Add(mismatch);
-                return Task.FromResult<string?>(mismatch ? right : wrong);
+                return Task.FromResult<string?>(attempts.Count switch { 1 => wrong, 2 => Path.Combine(_root, "moved.jar"), _ => right });
             });
-        Assert.Equal(new[] { false, true }, attempts);
+        Assert.Equal(new[] { false, true, true }, attempts);
         Assert.Equal("hello", await File.ReadAllTextAsync(Path.Combine(_dir.VersionDir(id), "mods", "example.jar")));
         Assert.Equal(0, _handler.FileDownloads);
     }
