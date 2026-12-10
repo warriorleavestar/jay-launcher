@@ -1,3 +1,4 @@
+using System.IO.Hashing;
 using System.IO.Compression;
 using Amber.Core.Localization;
 
@@ -48,13 +49,17 @@ public sealed partial class ModpackService
         {
             var buffer = new byte[81920];
             var left = entry.Length;
+            var checksum = new Crc32();
             int read;
             while ((read = source.Read(buffer, 0, (int)Math.Min(buffer.Length, left + 1))) > 0)
             {
                 if (read > left) throw new InvalidDataException(L.F("core.content.modpack.badentry", entry.FullName));
+                checksum.Append(buffer.AsSpan(0, read));
                 target.Write(buffer, 0, read);
                 left -= read;
             }
+            if (left != 0 || checksum.GetCurrentHashAsUInt32() != entry.Crc32)
+                throw new InvalidDataException(L.F("core.content.modpack.badentry", entry.FullName));
         }
         try { File.SetLastWriteTime(path, entry.LastWriteTime.DateTime); }
         catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { }
