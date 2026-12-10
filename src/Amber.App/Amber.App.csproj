@@ -15,13 +15,16 @@
     <ApplicationManifest Condition="$([MSBuild]::IsOSPlatform('Windows'))">app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="$([MSBuild]::IsOSPlatform('Windows'))">Assets\jay.ico</ApplicationIcon>
     <TieredPGO>false</TieredPGO>
+    <DesktopAvaloniaVersion>12.1.4</DesktopAvaloniaVersion>
+    <!-- 12.1.5 fixes the macOS native accessibility crash when a live announcement is cleared. -->
+    <DesktopAvaloniaVersion Condition="'$(AmberAppAsLibrary)' != 'true' And ($(RuntimeIdentifier.StartsWith('osx-')) Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('OSX'))))">12.1.5</DesktopAvaloniaVersion>
     <!-- Avalonia 的编译统计在 src/Directory.Build.targets 里统一关掉。 -->
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.1.4" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.1.4" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.4" />
+    <PackageReference Include="Avalonia" Version="$(DesktopAvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(DesktopAvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(DesktopAvaloniaVersion)" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
 
