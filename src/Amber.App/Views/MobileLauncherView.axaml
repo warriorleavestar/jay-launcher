@@ -44,6 +44,7 @@
     </Style>
   </UserControl.Styles>
 
+  <Grid>
   <Grid x:Name="ShellGrid" ColumnDefinitions="220,*" Background="{DynamicResource PageBg}">
     <Border IsEnabled="{Binding !Activity.HasUpdatePrompt}" Classes="sidebar" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0">
       <Grid RowDefinitions="Auto,*,Auto" Margin="10">
@@ -147,5 +148,11 @@
         <ContentControl x:Name="MobileUpdatePrompt" Content="{Binding Activity.UpdatePrompt}" />
       </Border>
     </Border>
+  </Grid>
+  <Border x:Name="PackPromptHost" Background="{DynamicResource Overlay}" IsVisible="False">
+    <Border Classes="card" Margin="12" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <ScrollViewer><ContentControl x:Name="PackPromptContent" /></ScrollViewer>
+    </Border>
+  </Border>
   </Grid>
 </UserControl>
