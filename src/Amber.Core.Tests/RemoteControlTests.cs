@@ -25,6 +25,7 @@ public sealed class RemoteControlTests
         public bool TryCapture(ScreenFrame frame)
         {
             Interlocked.Increment(ref Captures);
+            var shade = Shade; // One captured frame must have a consistent tile colour.
             frame.Resize(Bounds.Width, Bounds.Height);
             for (var y = 0; y < Bounds.Height; y++)
                 for (var x = 0; x < Bounds.Width; x++)
@@ -33,7 +34,7 @@ public sealed class RemoteControlTests
                     frame.Pixels[o] = (byte)x;
                     frame.Pixels[o + 1] = (byte)y;
                     // 左上角那块的颜色可以变（测只发变化块）。
-                    frame.Pixels[o + 2] = x < 64 && y < 64 ? Shade : (byte)7;
+                    frame.Pixels[o + 2] = x < 64 && y < 64 ? shade : (byte)7;
                     frame.Pixels[o + 3] = 255;
                 }
             return true;
@@ -276,12 +277,14 @@ public sealed class RemoteControlTests
         await WaitUntil(() => viewer.Cursor == (20, 30, true));
 
         // 只有变化的块再发。
+        await WaitUntil(() => sharer!.TilesSent > 0);
         var before = sharer!.TilesSent;
         screen.Shade = 200;
         await WaitUntil(() => sharer.TilesSent > before);
-        await Task.Delay(400);
-        Assert.Equal(before + 1, sharer.TilesSent);
         await WaitUntil(() => { lock (viewer.FrameLock) return viewer.Frame.Pixels[2] == 200; });
+        var captures = Volatile.Read(ref screen.Captures);
+        await WaitUntil(() => Volatile.Read(ref screen.Captures) >= captures + 2);
+        Assert.Equal(before + 1, sharer.TilesSent);
 
         Assert.True(await viewer.SendMouseAsync(new RemoteMouse(RemoteMouseAction.Move, RemoteMouseButton.None, 10, 20, 0)));
         await WaitUntil(() => input.Calls.Count > 0);

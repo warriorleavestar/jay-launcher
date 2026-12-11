@@ -65,11 +65,13 @@ jobs:
 
       - name: Full test suite on macOS
         if: runner.os == 'macOS'
+        timeout-minutes: 18
         run: >-
           dotnet test Amber.Core.Tests -c Release --no-build
-          --blame-hang-timeout 5m --blame-hang-dump-type none
+          --blame-hang-timeout 3m --blame-hang-dump-type none
           --logger "console;verbosity=normal" --logger "trx;LogFileName=security.trx"
-          --results-directory ../out/security-tests
+          --results-directory ../out/security-tests --diag ../out/security-tests/vstest.log
+          -- RunConfiguration.TestSessionTimeout=720000 xUnit.LongRunningTestSeconds=60 xUnit.DiagnosticMessages=true
 
       - name: Upload security test results
         if: always()
