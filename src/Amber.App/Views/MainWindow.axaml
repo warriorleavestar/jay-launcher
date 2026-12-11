@@ -394,6 +394,8 @@
                                   <StackPanel Spacing="4" IsVisible="{Binding !IsRunning}">
                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
                                     <TextBlock Text="{Binding Detail}" Classes="hint" Classes.error="{Binding IsFailed}" TextWrapping="Wrap" />
+                                    <Button Classes="secondary small" Content="{l:T common.retry}" Command="{Binding RetryCommand}"
+                                            IsVisible="{Binding CanRetry}" HorizontalAlignment="Left" />
                                   </StackPanel>
                                   <Button Classes="ghost small" HorizontalAlignment="Left" Padding="4,2"
                                           Content="{Binding DetailsLabel}" Command="{Binding ToggleDetailsCommand}"

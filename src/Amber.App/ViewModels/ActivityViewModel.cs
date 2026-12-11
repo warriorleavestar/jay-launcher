@@ -19,6 +19,10 @@ public sealed partial class TaskItem(TaskHandle handle) : ObservableObject
     public bool Indeterminate => Handle.IsRunning && Handle.Progress is null;
     public bool IsRunning => Handle.IsRunning;
     public bool CanCancel => Handle.CanCancel;
+    public bool CanRetry => Handle.CanRetry;
+
+    [RelayCommand]
+    private void Retry() => Handle.Retry();
     public bool IsFailed => Handle.State == TaskState.Failed;
     public bool IsDone => Handle.State is TaskState.Succeeded or TaskState.PartlySucceeded;
 

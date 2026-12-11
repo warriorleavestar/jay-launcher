@@ -1004,7 +1004,7 @@ public sealed partial class ContentViewModel : PageViewModel, ISnapshotDemo
             SetStatus(StatusMessage.Info("content.modpack.downloading"));
             await _service.Downloader.DownloadOneAsync(ContentInstaller.ToItem(file, Path.GetDirectoryName(temp)!), _workCts.Token);
             importStarted = true;
-            id = await ImportCoreAsync(temp, NewInstanceName, _workCts.Token);
+            id = await ImportCoreAsync(temp, NewInstanceName, _workCts);
             if (coverUrl is null)
             {
                 try
@@ -1057,7 +1057,7 @@ public sealed partial class ContentViewModel : PageViewModel, ISnapshotDemo
             var path = await selection.GetPathAsync(cts.Token);
             var info = ModpackService.Inspect(path);
             task.Rename(L.F("activity.kind.import", SafeName(info.Name)));
-            imported = await ImportCoreAsync(path, SafeName(info.Name), cts.Token);
+            imported = await ImportCoreAsync(path, SafeName(info.Name), cts);
             task.Succeed(Status);
         }
         catch (ManualDownloadRequiredException e)
@@ -1089,8 +1089,16 @@ public sealed partial class ContentViewModel : PageViewModel, ISnapshotDemo
 
     private Amber.Core.Activity.TaskHandle? _importTask;
 
-    private async Task<string> ImportCoreAsync(string path, string name, CancellationToken ct)
+    private async Task<string> ImportCoreAsync(string path, string name, CancellationTokenSource import)
     {
+        var ct = import.Token;
+        var selector = _service.SelectManualPackFile;
+        async Task<string?> ChooseFile(ContentFile file, bool mismatch, CancellationToken token)
+        {
+            var selected = await selector!(file, mismatch, token);
+            if (selected is null) import.Cancel();
+            return selected;
+        }
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException(L.T("content.modpack.name_required"));
         var skipped = new List<string>();
         var id = await _service.Modpacks.ImportAsync(path, name, _service.Directory.VersionDir, new Progress<LoaderProgress>(p =>
@@ -1098,7 +1106,7 @@ public sealed partial class ContentViewModel : PageViewModel, ISnapshotDemo
             Status = p.Stage;
             if (p.Percent is { } percent) Progress = percent;
             _importTask?.Report(p.Percent / 100.0, p.Stage);
-        }), ct, onSkip: file => { lock (skipped) skipped.Add(file); }, mixedRefusal: MixedRefusal);
+        }), ct, onSkip: file => { lock (skipped) skipped.Add(file); }, mixedRefusal: MixedRefusal, selectFile: selector is null ? null : ChooseFile);
         await Ui.FlushAsync();
         _service.ForceIsolated(id);
         // 跳过的文件在进度里一闪而过，完成时用可随语言切换的状态再汇总一次。

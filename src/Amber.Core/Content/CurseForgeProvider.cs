@@ -19,7 +19,7 @@ public sealed class CurseForgeProvider(HttpClient http, Func<string?> apiKey, st
     private bool IsOfficialRoot => string.Equals(_root, DefaultApiRoot, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Key 为空但地址不是官方（用户自己配的代理）时也放行。</summary>
-    private bool CanRequest => !IsOfficialRoot || !string.IsNullOrWhiteSpace(apiKey());
+    internal bool CanRequest => !IsOfficialRoot || !string.IsNullOrWhiteSpace(apiKey());
 
     private async Task<JsonDocument> GetAsync(string path, CancellationToken ct)
     {

@@ -18,14 +18,16 @@ public sealed class TaskHandle
 {
     private readonly TaskCenter _owner;
     private readonly Action? _cancel;
+    private Action? _retry;
 
-    internal TaskHandle(TaskCenter owner, string kind, string title, string? dedupeKey, Action? cancel, DateTimeOffset started)
+    internal TaskHandle(TaskCenter owner, string kind, string title, string? dedupeKey, Action? cancel, DateTimeOffset started, Action? retry = null)
     {
         _owner = owner;
         Kind = kind;
         Title = title;
         DedupeKey = dedupeKey;
         _cancel = cancel;
+        _retry = retry;
         Started = started;
     }
 
@@ -82,6 +84,24 @@ public sealed class TaskHandle
     {
         lock (_owner.Gate) Title = title;
         _owner.RaiseChanged(this);
+    }
+
+    public bool CanRetry
+    {
+        get { lock (_owner.Gate) return _retry != null && State is TaskState.Failed or TaskState.Cancelled; }
+    }
+
+    public void Retry()
+    {
+        Action? retry;
+        lock (_owner.Gate)
+        {
+            if (!CanRetry) return;
+            retry = _retry;
+            _retry = null;
+        }
+        _owner.RaiseChanged(this);
+        retry?.Invoke();
     }
 
     public void Cancel()
@@ -187,9 +207,10 @@ public sealed class TaskCenter(Func<DateTimeOffset>? clock = null)
     /// 跑一个任务。同一个 dedupeKey 已经有在跑的：不再跑，返回那个。
     /// run 抛 OperationCanceledException 且是取消引起的算“已取消”；抛别的异常算失败（消息是异常文字）。
     /// </summary>
-    public TaskHandle Start(string kind, string title, Func<TaskContext, CancellationToken, Task<TaskOutcome>> run, string? dedupeKey = null)
+    public TaskHandle Start(string kind, string title, Func<TaskContext, CancellationToken, Task<TaskOutcome>> run, string? dedupeKey = null, Action? retry = null)
     {
         var cts = new CancellationTokenSource();
+        TaskHandle handle;
         lock (Gate)
         {
             if (dedupeKey is not null && _all.FirstOrDefault(t => t.IsRunning && t.DedupeKey == dedupeKey) is { } existing)
@@ -197,8 +218,12 @@ public sealed class TaskCenter(Func<DateTimeOffset>? clock = null)
                 cts.Dispose();
                 return existing;
             }
+            handle = new TaskHandle(this, kind, title, dedupeKey,
+                () => { try { cts.Cancel(); } catch (ObjectDisposedException) { } }, Now(), retry);
+            _all.Add(handle);
+            TrimFinished();
         }
-        var handle = Track(kind, title, () => { try { cts.Cancel(); } catch (ObjectDisposedException) { } }, dedupeKey);
+        RaiseChanged(handle);
         _ = RunAsync(handle, run, cts);
         return handle;
     }

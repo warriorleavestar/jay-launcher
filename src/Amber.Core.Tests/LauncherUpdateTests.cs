@@ -25,6 +25,22 @@ public class LauncherUpdateTests
         Assert.Null(LauncherUpdate.PackageFor(Offer(name), "ios-arm64"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MacChecksWhetherLaunchServicesAcceptedTheInstaller(bool fail)
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        // -Ra probes a bundle without launching an application or changing the test host.
+        var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/open") { UseShellExecute = false };
+        start.ArgumentList.Add("-Ra");
+        start.ArgumentList.Add(fail ? "JayUnavailableInstallerForTest" : "Installer");
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var handoff = LauncherUpdate.CheckInstallerHandoffAsync(process, CancellationToken.None);
+        if (fail) await Assert.ThrowsAsync<IOException>(() => handoff);
+        else await handoff;
+    }
+
     [Fact]
     public void ReopeningUpdatedLauncherCleansOnlyInstalledPackages()
     {

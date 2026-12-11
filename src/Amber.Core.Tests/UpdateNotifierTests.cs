@@ -77,6 +77,30 @@ public sealed class UpdateNotifierTests : IDisposable
     private static RequestHandle? Notice(LauncherService service) => service.Requests.Pending.SingleOrDefault(r => r.Spec.Kind == UpdateNotifier.RequestKind);
 
     [Fact]
+    public async Task ComponentReleaseDoesNotHideTheSignedLauncherInstaller()
+    {
+        const string package = "Jay-osx-arm64.pkg";
+        var http = Release([T[0], T[1]], package: package);
+        using var client = new HttpClient(http);
+        var stable = JsonNode.Parse(await client.GetStringAsync(Feed))!.AsObject();
+        stable["draft"] = false;
+        stable["prerelease"] = false;
+        var preview = stable.DeepClone().AsObject();
+        preview["prerelease"] = true;
+        preview["tag_name"] = "v100.0.0";
+        http.On(AutoUpdateCheck.OfficialFeed, """{"tag_name":"android-runtime-v3"}""");
+        http.On(AutoUpdateCheck.OfficialFeed[..^"/latest".Length] + "?per_page=100&page=1",
+            new JsonArray(preview, stable).ToJsonString());
+        var checker = new UpdateCheck(client, _dir, Own);
+        var update = await checker.CheckAsync(AutoUpdateCheck.OfficialFeed, "98.0.0");
+        Assert.NotNull(update);
+        Assert.Equal(package, LauncherUpdate.PackageFor(update, "osx-arm64"));
+        var installer = await checker.DownloadAsync(update, package, _dir, default);
+        Assert.Equal("package", await File.ReadAllTextAsync(installer));
+        Assert.Null(await checker.CheckAsync(AutoUpdateCheck.OfficialFeed, "99.0.0"));
+    }
+
+    [Fact]
     public async Task ASignedNewerReleaseIsShownAndOnlyOpensThePage()
     {
         var http = Release([T[0], T[2]]);

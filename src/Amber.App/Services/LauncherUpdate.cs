@@ -104,10 +104,18 @@ public static class LauncherUpdate
                     }
                     else throw new PlatformNotSupportedException();
                     using var process = Process.Start(start) ?? throw new IOException(L.T("tools.update.foreground"));
+                    if (OperatingSystem.IsMacOS()) await CheckInstallerHandoffAsync(process, timeout.Token);
                 }
             });
             return TaskOutcome.Success(L.T("tools.update.confirm"));
-        }, dedupeKey: "jay-launcher-update");
+        }, dedupeKey: "jay-launcher-update", retry: OperatingSystem.IsMacOS() ? () => Start(service, update) : null);
+    }
+
+    // open exits once Launch Services accepts the package; the GUI installer has its own lifetime.
+    internal static async Task CheckInstallerHandoffAsync(Process open, CancellationToken ct)
+    {
+        await open.WaitForExitAsync(ct);
+        if (open.ExitCode != 0) throw new IOException(L.T("tools.update.open_installer_failed"));
     }
 
     private static void CheckCanInstall(LauncherService service)

@@ -94,13 +94,15 @@ public sealed partial class ModpackService(LoaderContext ctx, ModrinthProvider m
     /// <param name="onSkip">跳过了一个文件（整合包里的原路径）。进度消息会被后面的覆盖，界面要在导入完成后汇总时用这个。</param>
     /// <param name="mixedRefusal">For a mixed pack: why it cannot be imported here (null when the universal loader runs the mix). Without it a mixed pack is refused.</param>
     public async Task<string> ImportAsync(string packPath, string name, Func<string, string> workDirForVersion, IProgress<LoaderProgress>? progress = null, CancellationToken ct = default,
-        Action<string>? onSkip = null, Func<ModpackInfo, string?>? mixedRefusal = null)
+        Action<string>? onSkip = null, Func<ModpackInfo, string?>? mixedRefusal = null, SelectPackFile? selectFile = null)
     {
         using var source = PackSource.Open(packPath);
         var zip = source.Zip;
         var info = Inspect(zip);
         if (info.IsMixed && (mixedRefusal is null ? L.F("core.content.modpack.mixed_unsupported", MixedLoaders(info)) : mixedRefusal(info)) is { } refusal)
             throw new InvalidDataException(refusal);
+        if (info.Format == "CurseForge" && info.FileCount > 0 && !curseForge.CanRequest)
+            throw new MissingApiKeyException();
         name = name.Trim();
         if (string.IsNullOrEmpty(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new ArgumentException(L.F("core.content.modpack.invalidname", name));
         InstanceInstallDirectory.CheckBase(ctx.Dir, name, info.McVersion);
@@ -119,7 +121,7 @@ public sealed partial class ModpackService(LoaderContext ctx, ModrinthProvider m
         var id = await InstallBaseAsync(info, name, targetDirectory, progress, ct);
 
         // 可疑的文件名（像 8.3 短名、带冒号、设备名）跳过这一个文件并说一声，不让整个导入失败。
-        var target = new PackTarget(workDir, ctx.Dir.VersionDir(id), id) { OnSkip = path =>
+        var target = new PackTarget(workDir, ctx.Dir.VersionDir(id), id) { SelectFile = selectFile, OnSkip = path =>
         {
             progress?.Report(new LoaderProgress(L.F("core.content.modpack.skipped", path)));
             onSkip?.Invoke(path);
@@ -216,10 +218,10 @@ public sealed partial class ModpackService(LoaderContext ctx, ModrinthProvider m
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         if (manualPaths.Count > 0)
             ExtractPrefix(zip, overridePrefix, pack with { OnSkip = null }, skipWhere: relative => !manualPaths.Contains(relative));
-        var items = await ContentInstaller.PrepareDownloadItemsAsync(targets, ct);
+        var items = await ContentInstaller.PrepareDownloadItemsAsync(targets, ct, pack.SelectFile);
         await ctx.Downloader.DownloadAllAsync(items, new Progress<DownloadProgress>(p => progress?.Report(new(L.F("core.content.modpack.downloadprogress", p.CompletedFiles, p.TotalFiles), 100.0 * p.CompletedFiles / Math.Max(1, p.TotalFiles)))), ct);
 
-        ExtractPrefix(zip, overridePrefix, pack);
+        ExtractPrefix(zip, overridePrefix, pack, skipWhere: manualPaths.Contains);
         ReportMissing(ids, files, pack, progress);
     }
 
@@ -515,6 +517,7 @@ public sealed partial class ModpackService(LoaderContext ctx, ModrinthProvider m
     {
         /// <summary>跳过了一个可疑或属于启动器的文件（参数：整合包里的原路径）。</summary>
         public Action<string>? OnSkip { get; init; }
+        public SelectPackFile? SelectFile { get; init; }
 
         /// <summary>A file the pack lists but that can't be fetched (gone from CurseForge, or on a host the format doesn't allow): a description of it.</summary>
         public Action<string>? OnUnavailable { get; init; }

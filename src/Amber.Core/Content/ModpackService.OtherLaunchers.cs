@@ -260,7 +260,7 @@ public sealed partial class ModpackService
         var ids = curse.Select(f => f["fileID"]!.GetValue<long>()).ToList();
         var files = await curseForge.GetFilesByIdAsync(ids, ct);
         var folders = await curseForge.GetProjectFoldersAsync(files.Select(f => long.Parse(f.ProjectId)).Distinct().ToList(), ct);
-        var items = await ContentInstaller.PrepareDownloadItemsAsync(files.Select(f => (f, Path.Combine(workDir, folders.GetValueOrDefault(f.ProjectId, "mods")))), ct);
+        var items = await ContentInstaller.PrepareDownloadItemsAsync(files.Select(f => (f, Path.Combine(workDir, folders.GetValueOrDefault(f.ProjectId, "mods")))), ct, pack.SelectFile);
         await ctx.Downloader.DownloadAllAsync(items, new Progress<Net.DownloadProgress>(p => progress?.Report(new(L.F("core.content.modpack.downloadprogress", p.CompletedFiles, p.TotalFiles), 100.0 * p.CompletedFiles / Math.Max(1, p.TotalFiles)))), ct);
         ReportMissing(ids, files, pack, progress);
     }

@@ -77,6 +77,7 @@ public sealed class App : Application
             var viewModel = new MainViewModel(service);
             StartupTrace.Mark("viewmodels");
             desktop.MainWindow = new MainWindow(settings) { DataContext = viewModel };
+            if (OperatingSystem.IsMacOS()) MacLauncherDialogs.Attach(desktop.MainWindow, service);
             // 窗口打开并画完几帧以后才算主题没问题。
             desktop.MainWindow.Opened += (_, _) => Avalonia.Threading.DispatcherTimer.RunOnce(ThemeService.StartupSucceeded, TimeSpan.FromSeconds(3));
             // 关主窗口就退出：远程控制的小条、查看窗口这些不能让进程留在后台（被控时关 Jay 以为断了，其实还在被控制）。

@@ -82,9 +82,9 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Require CurseForge key on release tags
+      - name: Require CurseForge key for public packages
         # 标签上的构建（推送或手动运行）都会发版，所以下面在标签上一定注入 Key，这里一定检查。
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') || (matrix.archive == 'dmg' && github.event_name == 'push' && github.ref == 'refs/heads/main')
         shell: bash
         env:
           JAY_CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
@@ -106,6 +106,7 @@ jobs:
           -p:PublishReadyToRun=true -p:DebugType=none
           -o ../out/${{ matrix.rid }}
           ${{ matrix.rid == 'win-x64' && '-p:RequireJayDns=true' || '' }}
+          ${{ matrix.archive == 'dmg' && !startsWith(github.ref, 'refs/tags/v') && '-p:JayMacPreview=true' || '' }}
 
       - name: Publish Jay Server (single file)
         run: >-

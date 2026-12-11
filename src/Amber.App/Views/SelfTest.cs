@@ -77,6 +77,53 @@ internal sealed partial class SelfTest(MainWindow window, MainViewModel main, st
         Services.TutorialService.Suspended = Environment.GetEnvironmentVariable("AMBER_SELFTEST_SCOPE") != "tips";
         try
         {
+            if (OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("AMBER_SELFTEST_SCOPE") == "mac-import-update")
+            {
+                var service = Page<HomeViewModel>().Service;
+                var desktop = (Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
+                async Task<Window> FindDialog(string title)
+                {
+                    Window? found = null;
+                    if (!await WaitAsync(() => (found = desktop.Windows.FirstOrDefault(w => w != window && w.IsVisible && w.Title == title)) != null, 5))
+                        throw new InvalidOperationException(title);
+                    await Task.Delay(250);
+                    return found!;
+                }
+                void Capture(Window dialog, string name)
+                {
+                    using var shot = new RenderTargetBitmap(new PixelSize((int)dialog.Bounds.Width, (int)dialog.Bounds.Height));
+                    shot.Render(dialog);
+                    shot.Save(Path.Combine(reportDir, name + ".png"));
+                }
+                var file = new ManualDownloadProvider().File;
+                using var cts = new CancellationTokenSource();
+                var pick = service.SelectManualPackFile!(file, false, cts.Token);
+                var prompt = await FindDialog(L.T("content.curseforge.select_local"));
+                Capture(prompt, "manual-file");
+                Check("Manual import identifies the required file", prompt.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(t => t.Text?.Contains(file.FileName) == true));
+                cts.Cancel();
+                Check("Cancel closes the pending file prompt", await pick is null);
+                var title = L.F("update.notice.title", "1.2.3");
+                var offer = service.Requests.Post(new Amber.Core.Activity.RequestSpec("update", title, L.F("tools.update.ready", "1.2.2"),
+                    [new("later", L.T("update.notice.later"), IsDefault: true), new("install", L.T("tools.update.install"))], IsSafety: true));
+                var update = await FindDialog(title);
+                Capture(update, "mac-update");
+                Check("Mac update offers install and deferral", update.GetVisualDescendants().OfType<Button>()
+                    .Any(b => b.IsEffectivelyVisible && Equals(b.Content, L.T("tools.update.install"))) &&
+                    Press(update.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && Equals(b.Content, L.T("update.notice.later")))));
+                Check("Deferring resolves the notice and closes the window", await WaitAsync(() => offer.Choice == "later" && !update.IsVisible, 4));
+                var retries = 0;
+                service.Tasks.Start("update", title, (_, _) => Task.FromResult(Amber.Core.Activity.TaskOutcome.Failure(
+                    L.T("tools.update.open_installer_failed"))), retry: () => retries++);
+                service.RevealUpdateTask();
+                var retry = await FindAsync<Button>(b => Equals(b.Content, L.T("common.retry")) && b.DataContext is TaskItem);
+                Check("Installer handoff failure offers a working retry", Press(retry) && await WaitAsync(() => retries == 1, 3));
+                main.Activity.Close();
+                Log("DONE");
+                window.Close();
+                return;
+            }
             if (Environment.GetEnvironmentVariable("AMBER_SELFTEST_SCOPE") == "hotspot")
             {
                 await HotspotAsync();

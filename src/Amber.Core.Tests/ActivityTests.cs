@@ -13,6 +13,21 @@ public class ActivityTests
 
     // ---- TaskCenter ----
 
+    [Theory]
+    [InlineData(TaskState.Succeeded, 0)]
+    [InlineData(TaskState.Failed, 1)]
+    [InlineData(TaskState.Cancelled, 1)]
+    public void RetryBelongsToOneFinishedAttempt(TaskState result, int expected)
+    {
+        var center = new TaskCenter();
+        var retries = 0;
+        var task = center.Start("update", "Update", (_, _) => Task.FromResult(new TaskOutcome(result)), retry: () => retries++);
+        task.Retry();
+        task.Retry();
+        Assert.Equal(expected, retries);
+        Assert.False(task.CanRetry);
+    }
+
     [Fact]
     public void ReportedBytesBecomeSpeedAndTimeLeftWhileRunning()
     {

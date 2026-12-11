@@ -3,6 +3,9 @@ using Amber.Core.Net;
 
 namespace Amber.Core.Content;
 
+/// <summary>Ask for a locally downloaded restricted pack member; null abandons the selection.</summary>
+public delegate Task<string?> SelectPackFile(ContentFile file, bool previousMismatch, CancellationToken ct);
+
 /// <summary>一次安装计划：主文件、必需依赖和勾选的可选依赖，还有解析不了的项目说明。</summary>
 public sealed record InstallPlan(IReadOnlyList<ContentFile> Files, IReadOnlyList<string> Problems);
 
@@ -91,7 +94,7 @@ public sealed class ContentInstaller(Downloader downloader, IReadOnlyDictionary<
 
     /// <summary>受限文件只能复用用户手动放好的、SHA-1 和可用大小都匹配的文件；先检查整批，避免部分下载。</summary>
     public static async Task<IReadOnlyList<DownloadItem>> PrepareDownloadItemsAsync(
-        IEnumerable<(ContentFile File, string TargetDir)> files, CancellationToken ct = default)
+        IEnumerable<(ContentFile File, string TargetDir)> files, CancellationToken ct = default, SelectPackFile? selectFile = null)
     {
         var items = new List<DownloadItem>();
         foreach (var (file, targetDir) in files)
@@ -103,14 +106,46 @@ public sealed class ContentInstaller(Downloader downloader, IReadOnlyDictionary<
                 continue;
             }
             var path = Path.Combine(targetDir, SafeFileName(file.FileName));
-            if (file.Sha1 is { Length: 40 } sha1 && sha1.All(Uri.IsHexDigit) && File.Exists(path)
-                && (file.Size <= 0 || new FileInfo(path).Length == file.Size)
-                && string.Equals(await Downloader.Sha1Async(path, ct), sha1, StringComparison.OrdinalIgnoreCase))
-                continue;
-            throw new ManualDownloadRequiredException(file);
+            if (file.Sha1 is not { Length: 40 } sha1 || !sha1.All(Uri.IsHexDigit))
+                throw new ManualDownloadRequiredException(file);
+            if (await MatchesAsync(path, file, ct)) continue;
+            if (selectFile is null) throw new ManualDownloadRequiredException(file);
+            var mismatch = false;
+            while (true)
+            {
+                var selected = await selectFile(file, mismatch, ct);
+                ct.ThrowIfCancellationRequested();
+                if (selected is null) throw new ManualDownloadRequiredException(file);
+                Directory.CreateDirectory(targetDir);
+                var temp = Path.Combine(targetDir, Guid.NewGuid().ToString("N") + ".part");
+                try
+                {
+                    await using (var source = OpenSelectedFile(selected))
+                    {
+                        if (source is null || file.Size > 0 && source.Length != file.Size) { mismatch = true; continue; }
+                        await using var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                        await source.CopyToAsync(output, ct);
+                    }
+                    if (!await MatchesAsync(temp, file, ct)) { mismatch = true; continue; }
+                    File.Move(temp, path, overwrite: true);
+                    break;
+                }
+                finally { File.Delete(temp); }
+            }
         }
         return items;
     }
+
+    private static FileStream? OpenSelectedFile(string path)
+    {
+        // A browser may move a partial download after the picker returns.
+        try { return File.OpenRead(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static async Task<bool> MatchesAsync(string path, ContentFile file, CancellationToken ct) =>
+        File.Exists(path) && (file.Size <= 0 || new FileInfo(path).Length == file.Size)
+        && string.Equals(await Downloader.Sha1Async(path, ct), file.Sha1, StringComparison.OrdinalIgnoreCase);
 
     public static DownloadItem ToItem(ContentFile file, string targetDir)
     {
