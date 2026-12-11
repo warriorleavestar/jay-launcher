@@ -59,10 +59,30 @@ jobs:
         timeout-minutes: 12
         run: bash ../.github/scripts/test-macos.sh handoff
 
-      - name: macOS native helpers and child processes
+      - name: macOS MSBuild and Java helpers
         if: runner.os == 'macOS'
         timeout-minutes: 12
-        run: bash ../.github/scripts/test-macos.sh helpers
+        run: bash ../.github/scripts/test-macos.sh toolchains
+
+      - name: macOS installer scripts
+        if: runner.os == 'macOS'
+        timeout-minutes: 12
+        run: bash ../.github/scripts/test-macos.sh scripts
+
+      - name: macOS process guard lifecycle
+        if: runner.os == 'macOS'
+        timeout-minutes: 12
+        run: bash ../.github/scripts/test-macos.sh guards
+
+      - name: macOS Unix LAN helpers
+        if: runner.os == 'macOS'
+        timeout-minutes: 12
+        run: bash ../.github/scripts/test-macos.sh unixlan
+
+      - name: macOS system motion helpers
+        if: runner.os == 'macOS'
+        timeout-minutes: 12
+        run: bash ../.github/scripts/test-macos.sh motion
 
       - name: macOS loopback transport
         if: runner.os == 'macOS'

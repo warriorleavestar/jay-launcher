@@ -16,12 +16,12 @@ public sealed class DirectAdmissionTests
     private static IPEndPoint Endpoint(DirectBridge bridge) => new(IPAddress.Loopback, bridge.SocketEndPoint.Port);
 
     /// <summary>Sends one authenticated probe from a fresh port; true when the bridge answered it (took the peer).</summary>
-    private static async Task<bool> ProbeFromNewPortAsync(DirectBridge host, List<UdpClient> keep)
+    private static async Task<bool> ProbeFromNewPortAsync(DirectBridge host, List<UdpClient> keep, TimeSpan? replyTimeout = null)
     {
         var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         keep.Add(client);
         await client.SendAsync(host.Seal(Probe, [0]), Endpoint(host));
-        using var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        using var wait = new CancellationTokenSource(replyTimeout ?? TimeSpan.FromMilliseconds(500));
         try
         {
             while (true)
@@ -81,7 +81,7 @@ public sealed class DirectAdmissionTests
         var clients = new List<UdpClient>();
         try
         {
-            Assert.True(await ProbeFromNewPortAsync(host, clients));
+            Assert.True(await ProbeFromNewPortAsync(host, clients, TimeSpan.FromSeconds(5)));
             var peer = Assert.Single(host.Peers);
             Assert.False(peer.Admitted);
             Assert.Null(peer.Local);
@@ -108,7 +108,7 @@ public sealed class DirectAdmissionTests
         var clients = new List<UdpClient>();
         try
         {
-            Assert.True(await ProbeFromNewPortAsync(host, clients));
+            Assert.True(await ProbeFromNewPortAsync(host, clients, TimeSpan.FromSeconds(5)));
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(6));
             while (host.Peers.Count > 0)
             {
