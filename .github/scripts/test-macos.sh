@@ -1,28 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Each named class belongs to one group. The remainder is the exact complement,
-# including any new test classes, so all invocations cover the full suite.
-handoff=(LauncherUpdateTests UpdateNotifierTests ActivityTests CurseForgePackImportTests)
-toolchains=(BuildSettingsTests Idna2003Tests)
-scripts=(InstallScriptTests ExitDnsScriptTests ExitRoutingScriptTests ExitTrafficPolicyScriptTests
-  HotspotSharingScriptTests HotspotTrafficPolicyScriptTests MultiplayerTestLogRedactionTests)
-guards=(ElevatedGuardTests EasyTierProcessGuardTests)
-unixlan=(UnixFullLanTests UnixExitNetworkTests)
+# The two process-lifecycle fixtures get their own host so hangs are attributable.
+# The last group includes every other class, including all newly added tests.
+guards=(EasyTierProcessGuardTests)
 motion=(SystemMotionTests)
-transport=(AdversarialTransportTests DirectInviteTests DirectMatrixNetworkTests DirectHelloTests
-  SplitRoomTests SplitTransportTests RekeyTests PublicNetworkTests RemoteControlTests)
-
 group=${1:?expected a test group}
 case "$group" in
-  handoff) classes=("${handoff[@]}") ;;
-  toolchains) classes=("${toolchains[@]}") ;;
-  scripts) classes=("${scripts[@]}") ;;
   guards) classes=("${guards[@]}") ;;
-  unixlan) classes=("${unixlan[@]}") ;;
   motion) classes=("${motion[@]}") ;;
-  transport) classes=("${transport[@]}") ;;
-  remaining) classes=("${handoff[@]}" "${toolchains[@]}" "${scripts[@]}" "${guards[@]}" "${unixlan[@]}" "${motion[@]}" "${transport[@]}") ;;
+  remaining) classes=("${guards[@]}" "${motion[@]}") ;;
   *) echo "Unknown test group: $group" >&2; exit 2 ;;
 esac
 

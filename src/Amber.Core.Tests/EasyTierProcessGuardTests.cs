@@ -13,7 +13,8 @@ public sealed class EasyTierProcessGuardTests : IDisposable
     {
         foreach (var p in _started)
         {
-            try { if (!p.HasExited) p.Kill(true); } catch (InvalidOperationException) { }
+            // Kill(true) can suspend a child on macOS and hang up the test runner's process group.
+            EasyTierProcessGuard.Stop(p);
             p.Dispose();
         }
         try { Directory.Delete(_dir, true); } catch (IOException) { }
@@ -189,8 +190,8 @@ public sealed class EasyTierProcessGuardTests : IDisposable
     {
         if (OperatingSystem.IsWindows()) return;
         var watch = Start("/bin/sh", "-c", EasyTierProcessGuard.WatchScript, "jay-easytier", Environment.ProcessId.ToString(), "/bin/sleep", "600");
-        Assert.True(await Until(() => Core(watch.Id) > 0));
-        var core = Core(watch.Id);
+        var core = 0;
+        Assert.True(await Until(() => (core = Core(watch.Id)) > 0));
         await Task.Delay(300);
         Process.Start("kill", ["-HUP", watch.Id.ToString(), core.ToString()])!.WaitForExit();
         await Task.Delay(1500);
