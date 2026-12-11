@@ -75,7 +75,7 @@ public sealed partial class ModpackService(LoaderContext ctx, ModrinthProvider m
     {
         if (IndexFiles.Any(f => zip.GetEntry(f) is not null)) return "";
         var tops = zip.Entries
-            .Where(e => !e.FullName.StartsWith("__MACOSX/", StringComparison.Ordinal))
+            .Where(e => e.FullName != ".DS_Store" && !e.FullName.StartsWith("__MACOSX/", StringComparison.Ordinal))
             .Select(e => e.FullName.IndexOf('/') is var slash and > 0 ? e.FullName[..(slash + 1)] : null)
             .Distinct().ToList();
         if (tops.Count != 1 || tops[0] is not { } top) return "";

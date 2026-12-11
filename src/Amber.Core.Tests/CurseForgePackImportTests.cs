@@ -78,6 +78,24 @@ public sealed class CurseForgePackImportTests : IDisposable
         writer.Write(contents);
     }
 
+    [Fact]
+    public async Task FinderMetadataBesideThePackFolderDoesNotPreventImport()
+    {
+        var path = Pack("CurseForge", "hello", "Wrapped/");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            Write(zip, ".DS_Store", "Finder metadata");
+            Write(zip, "__MACOSX/Wrapped/._manifest.json", "AppleDouble metadata");
+        }
+
+        using (var zip = ZipFile.OpenRead(path))
+            Assert.True(ModpackService.LooksLikePack(zip));
+        Assert.Equal("Wrapped/", ModpackService.Inspect(path).Root);
+        var id = await _packs.ImportAsync(path, "Fresh", _dir.VersionDir);
+        Assert.Equal("hello", await File.ReadAllTextAsync(Path.Combine(_dir.VersionDir(id), "mods", "example.jar")));
+        Assert.Equal(0, _handler.FileDownloads);
+    }
+
     [Theory]
     [InlineData("CurseForge", "")]
     [InlineData("CurseForge", "Wrapped/")]
