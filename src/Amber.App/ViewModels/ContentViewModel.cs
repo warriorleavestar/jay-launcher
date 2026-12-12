@@ -1093,20 +1093,29 @@ public sealed partial class ContentViewModel : PageViewModel, ISnapshotDemo
     {
         var ct = import.Token;
         var selector = _service.SelectManualPackFile;
+        PackSelection? picked = null;
         async Task<string?> ChooseFile(ContentFile file, bool mismatch, CancellationToken token)
         {
-            var selected = await selector!(file, mismatch, token);
-            if (selected is null) import.Cancel();
-            return selected;
+            picked?.Dispose();
+            picked = null;
+            picked = await selector!(file, mismatch, token);
+            if (picked is not null) return await picked.GetPathAsync(token);
+            import.Cancel();
+            return null;
         }
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException(L.T("content.modpack.name_required"));
         var skipped = new List<string>();
-        var id = await _service.Modpacks.ImportAsync(path, name, _service.Directory.VersionDir, new Progress<LoaderProgress>(p =>
+        string id;
+        try
         {
-            Status = p.Stage;
-            if (p.Percent is { } percent) Progress = percent;
-            _importTask?.Report(p.Percent / 100.0, p.Stage);
-        }), ct, onSkip: file => { lock (skipped) skipped.Add(file); }, mixedRefusal: MixedRefusal, selectFile: selector is null ? null : ChooseFile);
+            id = await _service.Modpacks.ImportAsync(path, name, _service.Directory.VersionDir, new Progress<LoaderProgress>(p =>
+            {
+                Status = p.Stage;
+                if (p.Percent is { } percent) Progress = percent;
+                _importTask?.Report(p.Percent / 100.0, p.Stage);
+            }), ct, onSkip: file => { lock (skipped) skipped.Add(file); }, mixedRefusal: MixedRefusal, selectFile: selector is null ? null : ChooseFile);
+        }
+        finally { picked?.Dispose(); }
         await Ui.FlushAsync();
         _service.ForceIsolated(id);
         // 跳过的文件在进度里一闪而过，完成时用可随语言切换的状态再汇总一次。

@@ -17,6 +17,7 @@ public sealed record LaunchOptions
     /// <summary>游戏工作目录（存档、模组、配置）。为空时使用 .minecraft 根目录；版本隔离时传 versions/&lt;id&gt;。</summary>
     public string? WorkingDirectory { get; init; }
 
+    public bool AutoMemory { get; init; }
     public int MaxMemoryMb { get; init; } = 4096;
     public int MinMemoryMb { get; init; } = 256;
     public int? WindowWidth { get; init; }

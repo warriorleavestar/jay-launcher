@@ -306,6 +306,7 @@ public sealed class InstanceSettings
             Session = session,
             ExtraJvmArgs = [.. sessionJvmArgs, .. ArgumentSplitter.Split(JvmArgs)],
             ExtraGameArgs = ArgumentSplitter.Split(GameArgs),
+            AutoMemory = AutoMemory == true,
             MaxMemoryMb = memory,
             WorkingDirectory = Isolate == true ? workDir : null,
             WindowWidth = WindowWidth,

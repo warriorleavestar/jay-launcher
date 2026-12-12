@@ -84,8 +84,49 @@ public sealed partial class MobileLauncherView : UserControl
         App.MobileTextInputFocusChanged?.Invoke(textInput);
     }
 
+    private Action? _cancelPackPrompt;
+
+    internal async Task<Services.PackSelection?> SelectManualPackFileAsync(Amber.Core.Content.ContentFile file,
+        bool mismatch, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var top = TopLevel.GetTopLevel(this) ?? throw new InvalidOperationException();
+        var result = new TaskCompletionSource<Services.PackSelection?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var host = this.FindControl<Border>("PackPromptHost")!;
+        var content = this.FindControl<ContentControl>("PackPromptContent")!;
+        void Finish(Services.PackSelection? selection)
+        {
+            if (!result.TrySetResult(selection)) selection?.Dispose();
+        }
+        void Detached(object? sender, VisualTreeAttachmentEventArgs args) => Finish(null);
+        if (_cancelPackPrompt is not null) throw new InvalidOperationException();
+        content.Content = ManualPackPicker.Controls(top, file, mismatch, Finish);
+        _cancelPackPrompt = () => Finish(null);
+        _shellGrid.IsEnabled = false;
+        host.IsVisible = true;
+        DetachedFromVisualTree += Detached;
+        try
+        {
+            using var registration = ct.Register(() => Finish(null));
+            return await result.Task;
+        }
+        finally
+        {
+            DetachedFromVisualTree -= Detached;
+            host.IsVisible = false;
+            content.Content = null;
+            _shellGrid.IsEnabled = true;
+            _cancelPackPrompt = null;
+        }
+    }
+
     private bool HandleMobileBack()
     {
+        if (_cancelPackPrompt is { } cancel)
+        {
+            cancel();
+            return true;
+        }
         if (DataContext is not ViewModels.MainViewModel main) return false;
         if (main.Activity.HasUpdatePrompt) return true;
         if (main.Activity.IsOpen)

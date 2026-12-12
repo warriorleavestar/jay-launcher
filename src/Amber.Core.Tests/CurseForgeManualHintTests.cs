@@ -5,6 +5,7 @@ using Amber.App.Services;
 using Amber.App.ViewModels;
 using Amber.Core.Content;
 using Amber.Core.Localization;
+using Avalonia.Controls;
 using Avalonia.Threading;
 
 namespace Amber.Core.Tests;
@@ -35,6 +36,65 @@ public sealed class CurseForgeManualHintTests
         Pump(vm.InstallCommand.ExecuteAsync(null));
         Assert.Equal("core.content.curseforge.manual_download", vm.StatusInfo?.Key);
         Assert.Equal(L.T("content.curseforge.manual_hint"), vm.ManualDownloadHint);
+    });
+
+    [Theory]
+    [InlineData("CurseForge", false)]
+    [InlineData("MCBBS", true)]
+    public void StreamOnlyModCanBeRetriedAndIsReleasedAfterImport(string format, bool online) => Run((fixture, vm) =>
+    {
+        var owners = new List<MemoryStream>();
+        fixture.Service.SelectManualPackFile = (file, mismatch, _) =>
+        {
+            Assert.Equal("example.jar", file.FileName);
+            Assert.Equal(owners.Count > 0, mismatch);
+            if (mismatch) Assert.False(Assert.Single(owners).CanRead);
+            var owner = new MemoryStream();
+            owners.Add(owner);
+            var bytes = Encoding.UTF8.GetBytes(mismatch ? "hello" : "wrong");
+            return Task.FromResult<PackSelection?>(new PackSelection(file.FileName, null,
+                () => Task.FromResult<Stream>(new MemoryStream(bytes)), owner));
+        };
+        fixture.Import(vm, fixture.Pack(format), online);
+        Assert.Equal(2, owners.Count);
+        Assert.All(owners, owner => Assert.False(owner.CanRead));
+        Assert.Equal("hello", File.ReadAllText(Path.Combine(fixture.Service.Directory.VersionDir("HintPack"), "mods", "example.jar")));
+    });
+
+    [Fact]
+    public void CancellingFilePromptRollsBackImport() => Run((fixture, vm) =>
+    {
+        fixture.Service.SelectManualPackFile = (_, _, _) => Task.FromResult<PackSelection?>(null);
+        fixture.Import(vm, fixture.Pack("CurseForge"), false);
+        Assert.Equal("common.cancelled", vm.StatusInfo?.Key);
+        Assert.False(vm.IsBusy);
+        Assert.False(Directory.Exists(fixture.Service.Directory.VersionDir("HintPack")));
+    });
+
+    [Fact]
+    public void MobilePromptIdentifiesWrongFileAndBackRestoresShell() => UiTestThread.Run(() =>
+    {
+        var previousBack = Amber.App.App.MobileBackRequested;
+        var view = new Amber.App.Views.MobileLauncherView();
+        var window = new Window { Content = view, Width = 600, Height = 420 };
+        try
+        {
+            window.Show();
+            var selected = view.SelectManualPackFileAsync(RestrictedFile("example.jar"), true, CancellationToken.None);
+            var prompt = view.FindControl<Border>("PackPromptHost")!;
+            var shell = view.FindControl<Grid>("ShellGrid")!;
+            Assert.True(prompt.IsVisible);
+            Assert.False(shell.IsEnabled);
+            var form = Assert.IsType<StackPanel>(view.FindControl<ContentControl>("PackPromptContent")!.Content);
+            Assert.Contains(form.Children.OfType<TextBlock>(),
+                text => text.Text == L.F("content.curseforge.local_mismatch", "example.jar"));
+            Assert.True(Amber.App.App.MobileBackRequested!());
+            Pump(selected);
+            Assert.Null(selected.Result);
+            Assert.False(prompt.IsVisible);
+            Assert.True(shell.IsEnabled);
+        }
+        finally { window.Close(); Amber.App.App.MobileBackRequested = previousBack; }
     });
 
     [Theory]
