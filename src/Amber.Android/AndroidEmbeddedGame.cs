@@ -139,10 +139,21 @@ internal static class AndroidEmbeddedGame
             "-Djay.minecraft.baseVersion=" + (version.Jar ?? versionId),
         };
 
-        if (java25)
+        var jna = version.Libraries.FirstOrDefault(library =>
+            library.Name.StartsWith("net.java.dev.jna:jna:", StringComparison.Ordinal) && rules.IsAllowed(library.Rules));
+        if (jna?.Name == "net.java.dev.jna:jna:5.12.1")
+        {
+            extraJvm.Add("-Djna.boot.library.name=jayjna512");
+            extraJvm.Add("-Djna.boot.library.path=" + packagedNativeRoot);
+            extraJvm.Add("-Djna.nounpack=true");
+        }
+        else if (java25)
         {
             extraJvm.Add("-Djna.boot.library.path=" + nativeRoot);
             extraJvm.Add("-Djna.nounpack=true");
+        }
+        if (java25)
+        {
             extraJvm.Add("-Dorg.lwjgl.spvc.libname=" + Path.Combine(nativeRoot, AndroidNativeLibraries.SpirvCross));
             extraJvm.Add("-Dorg.lwjgl.shaderc.libname=" + Path.Combine(nativeRoot, AndroidNativeLibraries.Shaderc));
         }

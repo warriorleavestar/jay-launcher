@@ -44,6 +44,7 @@ bash "$(dirname "$0")/build-android-legacy-gl.sh" "$sdk" "$output" "$ndk"
 bash "$(dirname "$0")/build-android-dh-zstd.sh" "$sdk" "$ndk" "$output"
 
 bash "$(dirname "$0")/build-android-krunch.sh" "$toolchain" "$output"
+bash "$(dirname "$0")/build-android-jna-512.sh" "$ndk" "$output"
 
 build_one arm64-v8a aarch64-linux-android26-clang
 build_one x86_64 x86_64-linux-android26-clang
