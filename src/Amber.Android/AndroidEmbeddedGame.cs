@@ -7,6 +7,7 @@ using Amber.Core.Localization;
 using Amber.Core.Net;
 using Amber.Mobile;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 
 namespace Amber.Android;
 
@@ -156,6 +157,19 @@ internal static class AndroidEmbeddedGame
         var bootstrap = Path.Combine(cache, "jay-runtime-probe.jar");
         await CopyAssetAsync(context, "jay-runtime-probe.jar", bootstrap, ct);
         await CopyAssetAsync(context, "jay-touch-asm.jar", Path.Combine(cache, "jay-touch-asm.jar"), ct);
+        if (await HasExactModAsync(workDir, 3060725, "4ECA7E3BB611C8C8CC47B0E47FF50C84F0F7199EBDF4A8BE4DD421C77DF3ED77", ct))
+            extraJvm.Add("-Djay.cc.skipUnusedMonitorShader=true");
+        var krunchRoot = await PrepareKrunchAsync(context, workDir, cache, packagedNativeRoot, ct);
+        if (krunchRoot is not null)
+        {
+            extraJvm.Add("-Djay.krunch.apk=" + context.ApplicationInfo!.SourceDir);
+            // The Android OS, renderer and child physics VM all need memory outside the Java heap.
+            if (options.AutoMemory)
+            {
+                var budget = Math.Max(1024L, (MemoryPlanner.TotalPhysicalMb() - 2560) / 256 * 256);
+                options = options with { MaxMemoryMb = (int)Math.Min(options.MaxMemoryMb, budget) };
+            }
+        }
         extraJvm.Add("-javaagent:" + bootstrap);
         var launcher = new GameLauncher(gameDirectory) { BaseRules = rules };
         var invocation = launcher.BuildEmbeddedInvocation(options with
@@ -180,10 +194,16 @@ internal static class AndroidEmbeddedGame
                 compatibility += path + Path.PathSeparator;
             }
         }
+        // Allow mods to fall back to the ABI-specific JNI libraries shipped in the APK.
         var vmOptions = invocation.VmOptions.Select(value =>
-            value.StartsWith("-Djava.class.path=", StringComparison.Ordinal)
-                ? "-Djava.class.path=" + compatibility + value["-Djava.class.path=".Length..] + Path.PathSeparator + bootstrap
-                : value).ToArray();
+        {
+            if (value.StartsWith("-Djava.library.path=", StringComparison.Ordinal))
+                return value + Path.PathSeparator + packagedNativeRoot + (krunchRoot is null ? "" : Path.PathSeparator + krunchRoot);
+            if (value.StartsWith("-Djava.class.path=", StringComparison.Ordinal))
+                return "-Djava.class.path=" + compatibility + value["-Djava.class.path=".Length..] + Path.PathSeparator + bootstrap
+                    + (krunchRoot is null ? "" : Path.PathSeparator + Path.Combine(krunchRoot, "client.jar"));
+            return value;
+        }).ToArray();
         invocation = new EmbeddedJavaInvocation(
             vmOptions,
             sdl ? "nz.work.minecraft.jay.SdlMenuBootstrap" : "nz.work.minecraft.jay.AndroidGameBootstrap",
@@ -271,6 +291,44 @@ internal static class AndroidEmbeddedGame
             var path = Path.Combine(root, name);
             if (!File.Exists(path)) throw new FileNotFoundException("The Android game runtime is incomplete.", path);
         }
+    }
+
+    private static async Task<string?> PrepareKrunchAsync(Context context, string workDir, string cache,
+        string nativeRoot, CancellationToken ct)
+    {
+        if (RuntimeInformation.ProcessArchitecture != Architecture.Arm64) return null;
+        if (!await HasExactModAsync(workDir, 13825774, "3E32913A84BF7094E2D28903F5EA0D2B4B885D9E25286ED72ECF477A289AE5CA", ct))
+            return null;
+        var bridge = Path.Combine(nativeRoot, "libjaykrunchbridge.so");
+        if (!File.Exists(bridge)) throw new FileNotFoundException("Missing Android Krunch bridge.", bridge);
+        var directory = Path.Combine(cache, "krunch-7db6a103f1");
+        Directory.CreateDirectory(directory);
+        var link = Path.Combine(directory, "libKrunchJni.so");
+        if (new FileInfo(link).LinkTarget != bridge)
+        {
+            var temp = link + "." + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.CreateSymbolicLink(temp, bridge);
+                File.Move(temp, link, overwrite: true);
+            }
+            finally { File.Delete(temp); }
+        }
+        await CopyAssetAsync(context, "krunch/client.jar", Path.Combine(directory, "client.jar"), ct);
+        return directory;
+    }
+
+    private static async Task<bool> HasExactModAsync(string workDir, long size, string expected, CancellationToken ct)
+    {
+        var mods = Path.Combine(workDir, "mods");
+        if (!Directory.Exists(mods)) return false;
+        foreach (var mod in Directory.EnumerateFiles(mods, "*.jar"))
+        {
+            if (new FileInfo(mod).Length != size) continue;
+            await using var stream = File.OpenRead(mod);
+            if (Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)) == expected) return true;
+        }
+        return false;
     }
 
     private static async Task CopyAssetAsync(Context context, string asset, string destination, CancellationToken ct)
