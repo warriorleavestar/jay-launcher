@@ -289,7 +289,7 @@ jobs:
       - name: Build Jay native JVM host
         shell: bash
         run: |
-          bash ../scripts/build-android-native.sh \
+          PATH="$RUNNER_TEMP/jdk/bin:$PATH" bash ../scripts/build-android-native.sh \
             "${{ runner.temp }}/android-sdk" \
             Amber.Android/obj/jay-native
 

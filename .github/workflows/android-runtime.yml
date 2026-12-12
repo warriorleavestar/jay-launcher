@@ -104,7 +104,7 @@ jobs:
 
       - name: Build embedded JVM host
         shell: bash
-        run: bash scripts/build-android-native.sh "$ANDROID_HOME" native-host
+        run: PATH="$JAVA_HOME_17_X64/bin:$PATH" bash scripts/build-android-native.sh "$ANDROID_HOME" native-host
 
   build:
     timeout-minutes: 180
