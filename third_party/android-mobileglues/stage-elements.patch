@@ -1,0 +1,197 @@
+diff --git a/MobileGlues-cpp/gl/multidraw.cpp b/MobileGlues-cpp/gl/multidraw.cpp
+index b925887..29b4e2f 100644
+--- a/MobileGlues-cpp/gl/multidraw.cpp
++++ b/MobileGlues-cpp/gl/multidraw.cpp
+@@ -758,6 +758,8 @@ static bool prepare_indirect_buffer(const GLsizei* counts, GLenum type, const vo
+ // Mode: DrawElements (CPU rebase, no extension required)
+ // ---------------------------------------------------------------------------
+ 
++#include "staged_elements.inl"
++
+ void mg_glMultiDrawElementsBaseVertex_drawelements(GLenum mode, GLsizei* counts, GLenum type,
+                                                    const void* const* indices, GLsizei primcount,
+                                                    const GLint* basevertex) {
+@@ -801,7 +803,9 @@ void mg_glMultiDrawElementsBaseVertex_drawelements(GLenum mode, GLsizei* counts,
+     // overwrites in full immediately after.
+     static thread_local std::vector<GLuint> rebased;
+ 
+-    for (GLsizei i = 0; i < primcount; ++i) {
++    const bool staged = prevElementBuffer && mg_draw_staged_elements(mode, counts, type, indices, primcount,
++                                                                    basevertex, restart_enabled, restart_value, rebased);
++    for (GLsizei i = staged ? primcount : 0; i < primcount; ++i) {
+         const GLsizei count = counts[i];
+         if (count <= 0) continue;
+ 
+diff --git a/MobileGlues-cpp/gl/staged_elements.inl b/MobileGlues-cpp/gl/staged_elements.inl
+new file mode 100644
+index 0000000..0d3d8bf
+--- /dev/null
++++ b/MobileGlues-cpp/gl/staged_elements.inl
+@@ -0,0 +1,53 @@
++// Stage one bounded element-buffer batch. Terrain renderers reuse overlapping
++// index ranges with a different base vertex for each draw. Map the source once,
++// but keep the draw boundaries (primitive assembly and primitive IDs reset).
++static bool mg_draw_staged_elements(GLenum mode, const GLsizei* counts, GLenum type,
++                                    const void* const* indices, GLsizei draws, const GLint* bases,
++                                    bool restart, GLuint sentinel, std::vector<GLuint>& staging) {
++    if (draws < 2) return false;
++    constexpr size_t max_bytes = 1024 * 1024;
++    const size_t width = mg_index_size(type);
++    const uintptr_t last_offset = std::numeric_limits<GLintptr>::max();
++    uintptr_t begin = last_offset, end = 0;
++    size_t total = 0;
++    unsigned active = 0;
++    for (GLsizei i = 0; i < draws; ++i) {
++        if (counts[i] < 0) return false;
++        if (counts[i] == 0) continue;
++        const size_t n = static_cast<size_t>(counts[i]);
++        if (n > max_bytes / sizeof(GLuint) - total) return false;
++        const uintptr_t offset = reinterpret_cast<uintptr_t>(indices[i]);
++        if (offset % width || offset > last_offset - n * width) return false;
++        begin = std::min(begin, offset);
++        end = std::max(end, offset + n * width);
++        if (end - begin > max_bytes) return false;
++        total += n;
++        ++active;
++    }
++    if (active < 2) return false;
++    if (staging.size() < total) staging.resize(total);
++    const auto* src = static_cast<const uint8_t*>(GLES.glMapBufferRange(
++        GL_ELEMENT_ARRAY_BUFFER, begin, end - begin, GL_MAP_READ_BIT));
++    if (!src) return false;
++    size_t cursor = 0;
++    for (GLsizei i = 0; i < draws; ++i) {
++        if (!counts[i]) continue;
++        const uintptr_t offset = reinterpret_cast<uintptr_t>(indices[i]) - begin;
++        mg_rebase_indices_to_u32(staging.data() + cursor, src + offset, counts[i], type,
++                                 bases ? bases[i] : 0, restart, sentinel);
++        cursor += counts[i];
++    }
++    if (GLES.glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER) != GL_TRUE) return false;
++    GLES.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_scratch_ibo);
++    mg_md_drain();
++    GLES.glBufferData(GL_ELEMENT_ARRAY_BUFFER, total * sizeof(GLuint), staging.data(), GL_STREAM_DRAW);
++    if (mg_md_check() != GL_NO_ERROR) return false; // caller rebinds the source before retrying
++    cursor = 0;
++    for (GLsizei i = 0; i < draws; ++i) {
++        if (!counts[i]) continue;
++        GLES.glDrawElements(mode, counts[i], GL_UNSIGNED_INT,
++                            reinterpret_cast<const void*>(cursor * sizeof(GLuint)));
++        cursor += counts[i];
++    }
++    return true;
++}
+diff --git a/MobileGlues-cpp/tests/staged_elements_test.cpp b/MobileGlues-cpp/tests/staged_elements_test.cpp
+new file mode 100644
+index 0000000..4df7d4b
+--- /dev/null
++++ b/MobileGlues-cpp/tests/staged_elements_test.cpp
+@@ -0,0 +1,108 @@
++
++#include <cstdint>
++#include <cstddef>
++#include <vector>
++#include <algorithm>
++#include <limits>
++#include <cassert>
++#include <cstring>
++using GLuint = uint32_t;
++using GLint = int32_t;
++using GLsizei = int32_t;
++using GLenum = unsigned;
++using GLintptr = intptr_t;
++using GLubyte = uint8_t;
++using GLushort = uint16_t;
++enum {
++    GL_UNSIGNED_BYTE = 1,
++    GL_UNSIGNED_SHORT = 2,
++    GL_UNSIGNED_INT = 4,
++    GL_ELEMENT_ARRAY_BUFFER,
++    GL_MAP_READ_BIT,
++    GL_TRUE,
++    GL_STREAM_DRAW,
++    GL_NO_ERROR = 0
++};
++unsigned g_scratch_ibo = 2;
++int error = 0;
++void mg_md_drain() {}
++int mg_md_check() {
++    return error;
++}
++struct Mock {
++    int maps = 0, uploads = 0;
++    bool failmap = false, failunmap = false;
++    uint32_t source[16]{};
++    std::vector<uint32_t> indices;
++    std::vector<std::vector<uint32_t>> calls;
++    void* glMapBufferRange(int, uintptr_t base, size_t len, int) {
++        ++maps;
++        assert(base + len <= sizeof(source));
++        return failmap ? nullptr : reinterpret_cast<uint8_t*>(source) + base;
++    }
++    int glUnmapBuffer(int) { return failunmap ? 0 : GL_TRUE; }
++    void glBindBuffer(int, unsigned) {}
++    void glBufferData(int, size_t bytes, const uint32_t* p, int) {
++        ++uploads;
++        indices.assign(p, p + bytes / 4);
++    }
++    void glDrawElements(int, int n, int, const void* p) {
++        size_t i = reinterpret_cast<uintptr_t>(p) / 4;
++        calls.emplace_back(indices.begin() + i, indices.begin() + i + n);
++    }
++} GLES;
++
++static size_t mg_index_size(GLenum type) {
++    return type;
++}
++static void mg_rebase_indices_to_u32(GLuint* dst, const void* input, GLsizei count, GLenum width, GLint base,
++                                     bool restart, GLuint sentinel) {
++    for (GLsizei i = 0; i < count; ++i) {
++        GLuint value = 0;
++        std::memcpy(&value, static_cast<const uint8_t*>(input) + i * width, width);
++        dst[i] = restart && value == sentinel ? UINT32_MAX : value + static_cast<GLuint>(base);
++    }
++}
++#include "../gl/staged_elements.inl"
++int main() {
++    for (unsigned width : {1u, 2u, 4u})
++        for (bool restart : {false, true}) {
++            GLES = Mock{};
++            unsigned sentinel = width == 1 ? 255 : width == 2 ? 65535 : 0xffffffffu;
++            unsigned original[] = {4, 6, sentinel, 8};
++            for (size_t i = 0; i < 4; ++i)
++                std::memcpy(reinterpret_cast<uint8_t*>(GLES.source) + i * width, &original[i], width);
++            const void* offsets[] = {nullptr, reinterpret_cast<void*>(UINTPTR_MAX), reinterpret_cast<void*>(width)};
++            int counts[] = {3, 0, 3}, bases[] = {70000, 0, -2};
++            std::vector<unsigned> v;
++            assert(mg_draw_staged_elements(4, counts, width, offsets, 3, bases, restart, sentinel, v));
++            assert(GLES.maps == 1 && GLES.uploads == 1 && GLES.calls.size() == 2);
++            assert((GLES.calls[0] == std::vector<unsigned>{70004, 70006, restart ? 0xffffffffu : sentinel + 70000}));
++            assert((GLES.calls[1] == std::vector<unsigned>{4, restart ? 0xffffffffu : sentinel - 2, 6}));
++            for (int fault = 1; fault <= 3; ++fault) {
++                GLES.calls.clear();
++                GLES.failmap = fault == 1;
++                GLES.failunmap = fault == 2;
++                error = fault == 3 ? 1 : 0;
++                assert(!mg_draw_staged_elements(4, counts, width, offsets, 3, nullptr, restart, sentinel, v) &&
++                       GLES.calls.empty());
++            }
++            error = 0;
++            GLES = Mock{};
++            for (auto& index : GLES.source)
++                index = 7;
++            int small[] = {1, 1};
++            const void* ranged[] = {reinterpret_cast<void*>(2 * width), reinterpret_cast<void*>(width)};
++            assert(mg_draw_staged_elements(4, small, width, ranged, 2, nullptr, false, sentinel, v));
++            assert(GLES.calls.size() == 2);
++            assert(GLES.calls[0][0] == reinterpret_cast<const uint8_t*>(GLES.source)[2 * width]);
++            assert(GLES.calls[1][0] == reinterpret_cast<const uint8_t*>(GLES.source)[width]);
++            GLES = Mock{};
++            ranged[1] = reinterpret_cast<void*>(2 * 1024 * 1024);
++            assert(!mg_draw_staged_elements(4, small, width, ranged, 2, nullptr, false, sentinel, v));
++            ranged[1] = reinterpret_cast<void*>(std::numeric_limits<GLintptr>::max());
++            assert(!mg_draw_staged_elements(4, small, width, ranged, 2, nullptr, false, sentinel, v));
++            counts[2] = 1000000;
++            assert(!mg_draw_staged_elements(4, counts, width, offsets, 3, bases, restart, sentinel, v) && !GLES.maps);
++        }
++}

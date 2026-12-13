@@ -10,8 +10,8 @@
     <ApplicationTitle>Jay</ApplicationTitle>
     <ApplicationVersion>$(MobileApplicationVersion)</ApplicationVersion>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
-    <ApplicationVersion Condition="'$(JayAndroidPreview)' == 'true'">109</ApplicationVersion>
-    <ApplicationDisplayVersion Condition="'$(JayAndroidPreview)' == 'true'">0.9.5</ApplicationDisplayVersion>
+    <ApplicationVersion Condition="'$(JayAndroidPreview)' == 'true'">110</ApplicationVersion>
+    <ApplicationDisplayVersion Condition="'$(JayAndroidPreview)' == 'true'">0.9.6</ApplicationDisplayVersion>
     <DefineConstants Condition="'$(JayAndroidPreview)' == 'true'">$(DefineConstants);JAY_ANDROID_PREVIEW</DefineConstants>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <JayClassPathSeparator>$([System.IO.Path]::PathSeparator)</JayClassPathSeparator>
@@ -65,6 +65,12 @@
     <AndroidNativeLibrary Include="$(JaySdlRuntimeDir)/arm64-v8a/libSDL3.so" Abi="arm64-v8a" />
     <AndroidNativeLibrary Include="$(JaySdlRuntimeDir)/x86_64/libSDL3.so" Abi="x86_64" />
     <AndroidAsset Include="$(JaySdlRuntimeDir)/SDL-LICENSE.txt" LogicalName="licenses/SDL-LICENSE.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AndroidNativeLibrary Include="$(BaseIntermediateOutputPath)jay-terrain/arm64-v8a/libjayterrain.so" Abi="arm64-v8a" Condition="Exists('$(BaseIntermediateOutputPath)jay-terrain/arm64-v8a/libjayterrain.so')" />
+    <AndroidNativeLibrary Include="$(BaseIntermediateOutputPath)jay-terrain/x86_64/libjayterrain.so" Abi="x86_64" Condition="Exists('$(BaseIntermediateOutputPath)jay-terrain/x86_64/libjayterrain.so')" />
+    <AndroidAsset Include="$(BaseIntermediateOutputPath)jay-terrain/MOBILEGLUES-LICENSE.txt" LogicalName="licenses/MOBILEGLUES-LICENSE.txt" Condition="Exists('$(BaseIntermediateOutputPath)jay-terrain/MOBILEGLUES-LICENSE.txt')" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(JayAngleRuntimeDir)' != ''">

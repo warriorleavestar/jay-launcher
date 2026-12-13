@@ -43,6 +43,14 @@ internal static class AndroidNativeLibraries
         return File.Exists(packaged) ? packaged : Path.Combine(runtimeRoot, name);
     }
 
+    public static string ResolveTerrainRenderer(string packagedRoot, string nativeRoot, bool java25, bool lwjgl2)
+    {
+        var renderer = Path.Combine(packagedRoot, "libjayterrain.so");
+        return !java25 && !lwjgl2 && File.Exists(renderer)
+            ? renderer
+            : Path.Combine(nativeRoot, "libmobileglues.so");
+    }
+
     public static string? ResolveModernAngleRoot(string runtimeRoot, string packagedRoot,
         string gameRoot, bool emulator, bool vulkan12)
     {

@@ -94,6 +94,14 @@ public sealed class MobilePortTests
         Directory.CreateDirectory(packaged);
         try
         {
+            var runtimeRenderer = Path.Combine(native, "libmobileglues.so");
+            var packagedRenderer = Path.Combine(packaged, "libjayterrain.so");
+            Assert.Equal(runtimeRenderer, AndroidNativeLibraries.ResolveTerrainRenderer(packaged, native, false, false));
+            File.WriteAllBytes(packagedRenderer, [1]);
+            Assert.Equal(packagedRenderer, AndroidNativeLibraries.ResolveTerrainRenderer(packaged, native, false, false));
+            Assert.Equal(runtimeRenderer, AndroidNativeLibraries.ResolveTerrainRenderer(packaged, native, true, false));
+            Assert.Equal(runtimeRenderer, AndroidNativeLibraries.ResolveTerrainRenderer(packaged, native, false, true));
+
             Assert.Equal(packaged, AndroidNativeLibraries.ResolveRoot(runtime, packaged, 25, true));
             foreach (var name in AndroidNativeLibraries.RequiredForJava(25))
                 File.WriteAllBytes(Path.Combine(native, name), [1]);
