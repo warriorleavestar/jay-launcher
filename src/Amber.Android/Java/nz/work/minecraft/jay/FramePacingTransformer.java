@@ -13,6 +13,8 @@ public final class FramePacingTransformer implements ClassFileTransformer {
             return null;
         if ("dan200/computercraft/client/render/RenderTypes".equals(name) && Boolean.getBoolean("jay.cc.skipUnusedMonitorShader"))
             return skipUnusedMonitorShader(bytes);
+        if (KrunchRegistrationTransformer.isTarget(name) && System.getProperty("jay.krunch.apk") != null)
+            return KrunchRegistrationTransformer.transform(name, bytes);
         if (!RENDER_SYSTEM.equals(name)) return RenderWorkTransformer.transform(name, bytes);
         if (!RenderWorkTransformer.matchesVanilla(name, bytes)) return null;
         ClassReader reader = new ClassReader(bytes);

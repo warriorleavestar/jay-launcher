@@ -9,6 +9,7 @@ import java.nio.channels.*;
 import java.nio.file.*;
 import org.joml.Vector3dc;
 import org.valkyrienskies.physics_api_krunch.KrunchByteBuffer;
+import org.valkyrienskies.physics_api_krunch.voxel.KrunchLod1BlockRegistry;
 
 public final class Worker {
   public static void main(String[] args) throws Exception {
@@ -38,6 +39,10 @@ public final class Worker {
             id = in.readInt();
           } catch (EOFException done) {
             return;
+          }
+          if (id == Wire.REGISTER_BLOCK_ROWS) {
+            Wire.acceptBlockRows(in, out, KrunchLod1BlockRegistry::registerLod1BlockState);
+            continue;
           }
           if (id <= 0 || id >= methods.length) throw new IOException("Unknown physics method");
           Wire.Entry e = entries[id];
