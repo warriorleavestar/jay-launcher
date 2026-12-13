@@ -32,7 +32,7 @@ git -C "$work/source" submodule update --init --depth 1 \
   MobileGlues-cpp/include/ska
 
 patch_directory="$(cd "$(dirname "$0")/../third_party/android-mobileglues" && pwd)"
-for patch_name in jay-android.patch emulator-angle.patch; do
+for patch_name in jay-android.patch emulator-angle.patch stage-elements.patch; do
   patch_file="$patch_directory/$patch_name"
   git -C "$work/source" apply --check "$patch_file"
   git -C "$work/source" apply "$patch_file"
@@ -44,6 +44,9 @@ if [[ "${JAY_RUN_HOST_TESTS:-0}" == 1 ]]; then
     "$work/source/MobileGlues-cpp/gl/glsl/fragment_output_indices.cpp" \
     -o "$work/fragment-output-indices-test"
   "$work/fragment-output-indices-test"
+  "${CXX:-c++}" -std=c++17 -O2 "$work/source/MobileGlues-cpp/tests/staged_elements_test.cpp" \
+    -o "$work/staged-elements-test"
+  "$work/staged-elements-test"
 fi
 
 cmake -S "$work/source/MobileGlues-cpp" -B "$work/build" -G Ninja \

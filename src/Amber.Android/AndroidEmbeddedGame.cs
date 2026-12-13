@@ -16,7 +16,7 @@ internal readonly record struct AndroidGameInstallProgress(InstallStage Stage, i
 internal sealed record AndroidPreparedGame(
     string RuntimeRoot,
     string WorkingDirectory,
-    string NativeRoot,
+    string MobileGlues,
     bool Sdl,
     string? AngleRoot,
     string? LegacyGraphicsRoot,
@@ -110,6 +110,7 @@ internal static class AndroidEmbeddedGame
         var cache = Path.Combine(context.CacheDir!.AbsolutePath, "game");
         Directory.CreateDirectory(cache);
         var lwjgl2 = version.Libraries.Any(library => library.Name.StartsWith("org.lwjgl.lwjgl:lwjgl:2.", StringComparison.Ordinal));
+        var mobileGlues = AndroidNativeLibraries.ResolveTerrainRenderer(packagedNativeRoot, nativeRoot, java25, lwjgl2);
         var lwjglLibraryRoot = nativeRoot;
         if (lwjgl2)
         {
@@ -134,7 +135,7 @@ internal static class AndroidEmbeddedGame
             "-Dorg.lwjgl.glfw.libname=" + glfw,
             "-Dorg.lwjgl.freetype.libname=" + Path.Combine(nativeRoot, "libfreetype.so"),
             "-Dorg.lwjgl.openal.libname=" + Path.Combine(nativeRoot, "libopenal.so"),
-            "-Djay.gl.library=" + Path.Combine(nativeRoot, "libmobileglues.so"),
+            "-Djay.gl.library=" + mobileGlues,
             "-Djay.minecraft.version=" + versionId,
             "-Djay.minecraft.baseVersion=" + (version.Jar ?? versionId),
         };
@@ -162,7 +163,7 @@ internal static class AndroidEmbeddedGame
         {
             extraJvm.Add("-Dorg.lwjgl.sdl.libname=" + sdlLibrary);
             extraJvm.Add("-Dorg.lwjgl.vulkan.libname=/system/lib64/libvulkan.so");
-            extraJvm.Add("-Dorg.lwjgl.opengl.libname=" + Path.Combine(nativeRoot, "libmobileglues.so"));
+            extraJvm.Add("-Dorg.lwjgl.opengl.libname=" + mobileGlues);
         }
         else extraJvm.Add("-Dorg.lwjgl.opengl.explicitInit=true");
         var bootstrap = Path.Combine(cache, "jay-runtime-probe.jar");
@@ -224,15 +225,14 @@ internal static class AndroidEmbeddedGame
             runtimeRoot: nativeRoot, packagedRoot: packagedNativeRoot, gameRoot: workDir,
             emulator: global::Android.OS.Build.Hardware is "ranchu" or "goldfish",
             vulkan12: context.PackageManager?.HasSystemFeature("android.hardware.vulkan.version", (1 << 22) | (2 << 12)) == true) : null;
-        return new AndroidPreparedGame(runtimeRoot, workDir, nativeRoot, sdl, angleRoot, lwjgl2 ? lwjglLibraryRoot : null, invocation);
+        return new AndroidPreparedGame(runtimeRoot, workDir, mobileGlues, sdl, angleRoot, lwjgl2 ? lwjglLibraryRoot : null, invocation);
     }
 
     public static void Run(AndroidPreparedGame game)
     {
-        var nativeRoot = game.NativeRoot;
         var mobileGluesRoot = Path.Combine(game.WorkingDirectory, "mobileglues");
         Directory.CreateDirectory(mobileGluesRoot);
-        var mobileGlues = Path.Combine(nativeRoot, "libmobileglues.so");
+        var mobileGlues = game.MobileGlues;
         var angleRoot = game.AngleRoot;
         var legacyRoot = game.LegacyGraphicsRoot;
         if (legacyRoot is not null)
