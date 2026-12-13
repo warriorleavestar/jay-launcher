@@ -17,30 +17,11 @@ public static class GateClient
     {
         if (invite.Locator is not null) throw new InvalidOperationException(L.T("core.gate.record.unresolved"));
         var endpoint = new GateEndpoint(invite.Host, invite.Port);
-        IOException firstFailure;
-        using (var tcp = await ConnectEntryAsync(endpoint, invite.Rotation, ct))
+        return await HandshakeAtEntryAsync(endpoint, invite.Rotation, async (tcp, fixedFallback) =>
         {
-            bool fixedFallback = invite.Rotation is not null &&
-                tcp.Client.RemoteEndPoint is System.Net.IPEndPoint peer && peer.Port == endpoint.Port;
-            try { return await GateProtocol.EnrollAsync(tcp.GetStream(), invite, identity.KeyPair, ct, fixedFallback); }
-            catch (GateProtocol.HelloDisconnectedException e) when (!ct.IsCancellationRequested)
-            {
-                // The fixed listener closed before enrollment could be redeemed.
-                firstFailure = (IOException)e.InnerException!;
-            }
-        }
-        var candidates = invite.Rotation!.CandidatePorts(DateTimeOffset.UtcNow).Where(port => port != endpoint.Port);
-        TcpClient replacement;
-        try
-        {
-            replacement = await RecheckAsync(candidates, (port, token) => ConnectAsync(endpoint.Host, port, token, RotationTimeout), ct);
-        }
-        catch (Exception e) when (e is IOException or SocketException && !ct.IsCancellationRequested)
-        {
-            throw firstFailure;
-        }
-        using (replacement)
-            return await GateProtocol.EnrollAsync(replacement.GetStream(), invite, identity.KeyPair, ct);
+            using (tcp)
+                return await GateProtocol.EnrollAsync(tcp.GetStream(), invite, identity.KeyPair, ct, fixedFallback);
+        }, ct);
     }
 
     /// <summary>
@@ -86,20 +67,17 @@ public static class GateClient
 
     private static async Task<Stream> OpenDirectAsync(GateMembership m, GateEndpoint target, MemberIdentity identity, Action<GateNetwork> update, CancellationToken ct)
     {
-        TcpClient? tcp = null;
-        try
-        {
-            var rotation = target == m.Network?.Direct ? m.Network.DirectRotation : m.Network?.RelayRotation(target);
-            tcp = await ConnectEntryAsync(target, rotation, ct);
-            Pump.Tune(tcp);
-            return await GateProtocol.JoinAsync(new OwnedStream(tcp), m, identity.KeyPair, JoinRequest.Direct, update, ct);
-        }
-        catch
-        {
-            tcp?.Dispose();
-            throw;
-        }
+        var rotation = target == m.Network?.Direct ? m.Network.DirectRotation : m.Network?.RelayRotation(target);
+        return await JoinEntryAsync(target, rotation, m, identity, JoinRequest.Direct, update, ct);
     }
+
+    private static Task<SecureStream> JoinEntryAsync(GateEndpoint endpoint, GateEntryRotation? rotation, GateMembership membership,
+        MemberIdentity identity, JoinRequest request, Action<GateNetwork>? update, CancellationToken ct) =>
+        HandshakeAtEntryAsync(endpoint, rotation, (tcp, fixedFallback) =>
+        {
+            Pump.Tune(tcp);
+            return GateProtocol.JoinAsync(new OwnedStream(tcp), membership, identity.KeyPair, request, update, ct, fixedFallback);
+        }, ct);
 
     /// <summary>随机挑两个不同的节点，各做一次完整的进服握手（同一个配对 ID，腿序号 0 / 1）。某个节点连不上就换下一个。</summary>
     internal static async Task<Stream> OpenSplitAsync(GateMembership m, GateNetwork network, MemberIdentity identity, Action<GateNetwork>? update, CancellationToken ct)
@@ -120,22 +98,13 @@ public static class GateClient
                 GateEndpoint? relay;
                 lock (queueLock) relay = queue.Count > 0 ? queue.Dequeue() : null;
                 if (relay is null) throw new IOException(L.T("core.gate.split.need_two"), last);
-                TcpClient? tcp = null;
                 try
                 {
-                    tcp = await ConnectEntryAsync(relay, network.RelayRotation(relay), linked.Token);
-                    Pump.Tune(tcp);
-                    return await GateProtocol.JoinAsync(new OwnedStream(tcp), m, identity.KeyPair, JoinRequest.Leg(index, pairId), update, linked.Token);
+                    return await JoinEntryAsync(relay, network.RelayRotation(relay), m, identity, JoinRequest.Leg(index, pairId), update, linked.Token);
                 }
                 catch (Exception e) when (e is IOException or SocketException && !linked.IsCancellationRequested)
                 {
-                    tcp?.Dispose();
                     last = e;
-                }
-                catch
-                {
-                    tcp?.Dispose();
-                    throw;
                 }
             }
         }
@@ -175,6 +144,39 @@ public static class GateClient
             return ConnectAsync(endpoint.Host, endpoint.Port, ct, TimeSpan.FromSeconds(10));
         return ConnectRotatingAsync(endpoint.Port, rotation.CandidatePorts(DateTimeOffset.UtcNow),
             (port, token) => ConnectAsync(endpoint.Host, port, token, RotationTimeout), ct);
+    }
+
+    // On success the handshake either consumes the socket or transfers ownership to its returned game stream.
+    private static async Task<T> HandshakeAtEntryAsync<T>(GateEndpoint endpoint, GateEntryRotation? rotation,
+        Func<TcpClient, bool, Task<T>> handshake, CancellationToken ct)
+    {
+        async Task<T> StartAsync(TcpClient tcp, bool allowHandoff)
+        {
+            try
+            {
+                bool fixedFallback = allowHandoff && rotation is not null &&
+                    tcp.Client.RemoteEndPoint is System.Net.IPEndPoint peer && peer.Port == endpoint.Port;
+                return await handshake(tcp, fixedFallback);
+            }
+            catch
+            {
+                tcp.Dispose();
+                throw;
+            }
+        }
+
+        try { return await StartAsync(await ConnectEntryAsync(endpoint, rotation, ct), true); }
+        catch (GateProtocol.HelloDisconnectedException first) when (rotation is not null && !ct.IsCancellationRequested)
+        {
+            var candidates = rotation.CandidatePorts(DateTimeOffset.UtcNow).Where(port => port != endpoint.Port);
+            TcpClient replacement;
+            try { replacement = await RecheckAsync(candidates, (port, token) => ConnectAsync(endpoint.Host, port, token, RotationTimeout), ct); }
+            catch (Exception e) when (e is IOException or SocketException && !ct.IsCancellationRequested)
+            {
+                throw (IOException)first.InnerException!;
+            }
+            return await StartAsync(replacement, false);
+        }
     }
 
     private static readonly TimeSpan RotationTimeout = TimeSpan.FromSeconds(4);
