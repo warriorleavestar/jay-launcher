@@ -234,6 +234,22 @@ public sealed class EntryRotationTests : IAsyncLifetime
         else Assert.IsType<IOException>(error);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ReturningMemberRetriesOnlyAnInterruptedFixedFallbackHello(bool fixedFallback, bool failOnWrite)
+    {
+        var membership = new GateMembership("gate.example", 31000, new byte[32], new byte[32], "Steve");
+        using var identity = X25519KeyPair.Generate();
+        using var failed = new DisconnectDuringHello(failOnWrite);
+        var error = await Record.ExceptionAsync(() =>
+            GateProtocol.JoinAsync(failed, membership, identity, JoinRequest.Direct, null, default, fixedFallback));
+        if (fixedFallback) Assert.IsType<GateProtocol.HelloDisconnectedException>(error);
+        else Assert.IsType<IOException>(error);
+    }
+
     private sealed class DisconnectDuringHello(bool failOnWrite) : MemoryStream
     {
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>

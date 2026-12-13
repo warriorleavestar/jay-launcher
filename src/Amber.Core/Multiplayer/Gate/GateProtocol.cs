@@ -227,14 +227,18 @@ public static class GateProtocol
     /// <param name="request">null 表示按 v1 进服（第三条消息负载为空，只收 1 字节结果）：只给兼容测试用。</param>
     /// <param name="onNetwork">网关回了最新的连法（隐私等级、节点列表）时调用，拒绝时（比如要求拆分）也会先调用。</param>
     public static Task<SecureStream> JoinAsync(Stream stream, GateMembership membership, X25519KeyPair device, JoinRequest? request, Action<GateNetwork>? onNetwork, CancellationToken ct) =>
-        TimeoutAsIo(() => JoinCoreAsync(stream, membership, device, request, onNetwork, ct), ct);
+        JoinAsync(stream, membership, device, request, onNetwork, ct, fixedFallback: false);
 
-    private static async Task<SecureStream> JoinCoreAsync(Stream stream, GateMembership membership, X25519KeyPair device, JoinRequest? request, Action<GateNetwork>? onNetwork, CancellationToken ct)
+    internal static Task<SecureStream> JoinAsync(Stream stream, GateMembership membership, X25519KeyPair device, JoinRequest? request,
+        Action<GateNetwork>? onNetwork, CancellationToken ct, bool fixedFallback) =>
+        TimeoutAsIo(() => JoinCoreAsync(stream, membership, device, request, onNetwork, ct, fixedFallback), ct);
+
+    private static async Task<SecureStream> JoinCoreAsync(Stream stream, GateMembership membership, X25519KeyPair device, JoinRequest? request, Action<GateNetwork>? onNetwork, CancellationToken ct, bool fixedFallback)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(HandshakeTimeout);
         using var hs = new NoiseHandshake(NoisePattern.XXhfspsk0, initiator: true, JoinPrologue, membership.AccessKey, device);
-        var (secure, _) = await InitiateAsync(stream, hs, key => CryptographicOperations.FixedTimeEquals(key, membership.ServerPublicKey), EncodeJoinRequest(request), timeout.Token);
+        var (secure, _) = await InitiateAsync(stream, hs, key => CryptographicOperations.FixedTimeEquals(key, membership.ServerPublicKey), EncodeJoinRequest(request), timeout.Token, fixedFallback);
         try
         {
             var reply = await ReadRecordAsync(secure, timeout.Token);
@@ -265,7 +269,7 @@ public static class GateProtocol
         try { await WriteFrameAsync(stream, hs.WriteMessage([]), ct); }
         catch (IOException e) when (fixedFallback && e.InnerException is System.Net.Sockets.SocketException && !ct.IsCancellationRequested)
         {
-            // The device identity and enrollment request are only sent in the third message.
+            // The device identity and enrollment or join request are first sent in the third message.
             throw new HelloDisconnectedException(e);
         }
         byte[] second;
