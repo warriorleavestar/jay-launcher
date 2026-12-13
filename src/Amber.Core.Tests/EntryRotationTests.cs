@@ -223,10 +223,11 @@ public sealed class EntryRotationTests : IAsyncLifetime
     {
         var fixedPort = _server.Port;
         _store.EnableRotation(Rule, TimeSpan.Zero);
-        await Until(() => !_server.FixedPortOpen && _server.RotatingPorts.Count > 0, "rotating");
-        Assert.False(Listening(fixedPort));
         var seed = GateRotation.EntrySeed(_store.Rotation()!.Value.Master, GateRotation.DirectEntry);
-        Assert.Contains(Rule.PortAt(seed, DateTimeOffset.UtcNow), _server.RotatingPorts);
+        // A busy candidate is skipped. Players can enter through any advertised window.
+        await Until(() => !_server.FixedPortOpen &&
+            Rule.CandidatePorts(seed, DateTimeOffset.UtcNow).Intersect(_server.RotatingPorts).Any(), "advertised rotating port");
+        Assert.False(Listening(fixedPort));
 
         // 新邀请带着轮换信息：玩家照着算出端口入服、进服。
         using var identity = MemberIdentity.LoadOrCreate(Path.Combine(_root, "client"));
