@@ -25,7 +25,9 @@ namespace Amber.Android;
     // embedded-JVM launch; it does not disable or slow the game's OpenGL renderer.
     HardwareAccelerated = false,
     ScreenOrientation = ScreenOrientation.SensorLandscape,
+    // A display or window-size change must resize the surface in the live JVM.
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode |
+        ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density |
         ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation)]
 public sealed class GameActivity : Activity, ISurfaceHolderCallback
 {

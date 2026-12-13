@@ -1968,7 +1968,7 @@ public sealed class MobilePortTests
     }
 
     [Fact]
-    public void GameActivityHandlesPhysicalKeyboardChangesWithoutKillingTheWorld()
+    public void GameActivityHandlesDisplayAndKeyboardChangesWithoutKillingTheWorld()
     {
         var repository = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
             "..", "..", "..", "..", ".."));
@@ -1978,6 +1978,9 @@ public sealed class MobilePortTests
         Assert.Contains("ConfigChanges.Keyboard", activity, StringComparison.Ordinal);
         Assert.Contains("ConfigChanges.KeyboardHidden", activity, StringComparison.Ordinal);
         Assert.Contains("ConfigChanges.Navigation", activity, StringComparison.Ordinal);
+        Assert.Contains("ConfigChanges.ScreenLayout", activity, StringComparison.Ordinal);
+        Assert.Contains("ConfigChanges.SmallestScreenSize", activity, StringComparison.Ordinal);
+        Assert.Contains("ConfigChanges.Density", activity, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2202,7 +2205,7 @@ public sealed class MobilePortTests
     }
 
     [Fact]
-    public void SdlGameActivitySurvivesExternalKeyboardAndMouseChanges()
+    public void SdlGameActivityHandlesDisplayAndInputChanges()
     {
         var repository = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
             "..", "..", "..", "..", ".."));
@@ -2210,7 +2213,7 @@ public sealed class MobilePortTests
             "src", "Amber.Android", "Properties", "AndroidManifest.xml"));
 
         Assert.Contains(
-            "android:configChanges=\"orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode\"",
+            "android:configChanges=\"orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode\"",
             manifest, StringComparison.Ordinal);
     }
 
