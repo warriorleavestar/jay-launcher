@@ -58,9 +58,10 @@ cp gcc/usr/share/doc/gcc-12-base/copyright jre/legal/guest-libgcc/
 python3 "$src/generate.py" gen
 find gen/worker -name '*.java' >worker-sources
 javac --release 17 -cp joml.jar -d worker "$src/Wire.java" "$src/Worker.java" @worker-sources
-javac --release 17 -d client "$src/Wire.java" "$src/Bridge.java" "$src/RuntimeFiles.java" gen/client/Calls.java
-javac --release 17 -cp client -d tests "$src/../../../tests/android-java/KrunchCacheTest.java"
+javac --release 17 -d client "$src/Wire.java" "$src/Bridge.java" "$src/RegistryBatch.java" "$src/RuntimeFiles.java" gen/client/Calls.java
+javac --release 17 -cp client -d tests "$src/../../../tests/android-java/"{KrunchCacheTest,KrunchRegistryBatchTest}.java
 java -cp "client:tests" nz.work.minecraft.jay.krunch.KrunchCacheTest "$PWD"
+java -cp "client:tests" nz.work.minecraft.jay.krunch.KrunchRegistryBatchTest
 jar cf worker.jar -C worker . -C "$src" abi.tsv
 jar cf client.jar -C client . -C "$src" abi.tsv
 "$toolchain/bin/aarch64-linux-android26-clang" -D_GNU_SOURCE -O2 -fPIC -shared -I"$src" -Igen \

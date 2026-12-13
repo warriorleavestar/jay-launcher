@@ -8,6 +8,27 @@ import java.util.*;
 final class Wire {
   static final int MAGIC = 0x4b524e31, MAX = 64 * 1024 * 1024;
 
+  static final int REGISTER_BLOCK_ROWS = -1, MAX_ROWS = 64;
+
+  interface BlockRegistrar {
+    boolean register(long registry, int id, int solid, int liquid);
+  }
+
+  static void acceptBlockRows(DataInputStream in, DataOutputStream out, BlockRegistrar registrar) throws IOException {
+    long registry = in.readLong();
+    int count = in.readInt();
+    if (count < 1 || count > Wire.MAX_ROWS) throw new IOException("Invalid block registry batch size");
+    int accepted = 0;
+    for (int i = 0; i < count; i++) {
+      int solid = in.readInt(), liquid = in.readInt(), id = in.readInt();
+      // Drain the complete frame even if the native registry rejected an earlier row.
+      if (accepted == i && registrar.register(registry, id, solid, liquid))
+        accepted++;
+    }
+    out.writeInt(accepted);
+    out.flush();
+  }
+
   static final class Entry {
     final String owner, name, desc;
     final int buffer;
