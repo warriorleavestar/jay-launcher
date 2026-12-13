@@ -218,6 +218,60 @@ public sealed class EntryRotationTests : IAsyncLifetime
         Assert.Equal(basic.Rotation!.DirectSeed, GateProtocol.DecodeNetwork(GateProtocol.EncodeNetwork(basic))!.DirectRotation!.Seed);
     }
 
+    [Theory]
+    [InlineData(SocketError.ConnectionRefused)]
+    [InlineData(SocketError.ConnectionReset)]
+    public async Task HandoffRetriesClosedRotatingListenersAndStopsOnSuccess(SocketError error)
+    {
+        const int current = 30001, previous = 30002, next = 30003, fixedPort = 31000;
+        var attempts = new List<int>();
+        using var socket = new TcpClient();
+        var connected = await GateClient.ConnectRotatingAsync(fixedPort, [current, previous, next], (port, _) =>
+        {
+            attempts.Add(port);
+            if (port == previous) throw new IOException("Timed out");
+            if (port == next && attempts.Contains(fixedPort)) return Task.FromResult(socket);
+            throw new SocketException((int)error);
+        }, CancellationToken.None);
+        Assert.Same(socket, connected);
+        Assert.Equal([current, previous, next, fixedPort, current, next], attempts);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HandoffIsBoundedAndRequiresFixedPortRefusal(bool fixedRefused)
+    {
+        const int rotating = 30001, fixedPort = 31000;
+        var attempts = new List<int>();
+        await Assert.ThrowsAsync<SocketException>(() =>
+            GateClient.ConnectRotatingAsync(fixedPort, [rotating, rotating], (port, _) =>
+            {
+                attempts.Add(port);
+                throw new SocketException((int)(port == fixedPort && !fixedRefused
+                    ? SocketError.NetworkUnreachable : SocketError.ConnectionRefused));
+            }, CancellationToken.None));
+        Assert.Equal(fixedRefused ? new[] { rotating, fixedPort, rotating } : [rotating, fixedPort], attempts);
+    }
+
+    [Fact]
+    public async Task CancellingHandoffDoesNotOpenAnotherConnection()
+    {
+        using var cancel = new CancellationTokenSource();
+        var attempts = 0;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            GateClient.ConnectRotatingAsync(31000, [30001, 30002], (_, token) =>
+            {
+                if (++attempts == 4)
+                {
+                    cancel.Cancel();
+                    token.ThrowIfCancellationRequested();
+                }
+                throw new SocketException((int)SocketError.ConnectionRefused);
+            }, cancel.Token));
+        Assert.Equal(4, attempts);
+    }
+
     [Fact]
     public async Task GateRotatesItsPortAndPlayersFollow()
     {

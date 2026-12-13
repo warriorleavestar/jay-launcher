@@ -147,44 +147,77 @@ public static class GateClient
     /// 连一个入口。开了端口轮换就按当前窗、上一个窗、下一个窗的顺序试（容忍两边时钟差一个窗），最后再试固定端口（过渡期里还开着）。
     /// 轮换端口连不上多半是被直接拒绝，很快；被防火墙丢包时每个端口最多等几秒。
     /// </summary>
-    internal static async Task<TcpClient> ConnectEntryAsync(GateEndpoint endpoint, GateEntryRotation? rotation, CancellationToken ct)
+    internal static Task<TcpClient> ConnectEntryAsync(GateEndpoint endpoint, GateEntryRotation? rotation, CancellationToken ct)
     {
-        var ports = rotation is null ? [endpoint.Port] : rotation.CandidatePorts(DateTimeOffset.UtcNow).Append(endpoint.Port).Distinct().ToList();
-        Exception? last = null;
-        foreach (var port in ports)
-        {
-            var tcp = new TcpClient();
-            try
-            {
-                await ConnectAsync(tcp, endpoint.Host, port, ct, rotation is null ? TimeSpan.FromSeconds(10) : TimeSpan.FromSeconds(4));
-                return tcp;
-            }
-            catch (Exception e) when (e is IOException or SocketException && !ct.IsCancellationRequested)
-            {
-                tcp.Dispose();
-                last = e;
-            }
-            catch
-            {
-                tcp.Dispose();
-                throw;
-            }
-        }
-        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(last!);
-        throw last!;
+        if (rotation is null)
+            return ConnectAsync(endpoint.Host, endpoint.Port, ct, TimeSpan.FromSeconds(10));
+        return ConnectRotatingAsync(endpoint.Port, rotation.CandidatePorts(DateTimeOffset.UtcNow),
+            (port, token) => ConnectAsync(endpoint.Host, port, token, TimeSpan.FromSeconds(4)), ct);
     }
 
-    private static async Task ConnectAsync(TcpClient tcp, string host, int port, CancellationToken ct, TimeSpan? limit = null)
+    internal static async Task<TcpClient> ConnectRotatingAsync(int fixedPort, IReadOnlyList<int> rotatingPorts,
+        Func<int, CancellationToken, Task<TcpClient>> connect, CancellationToken ct)
+    {
+        var closedPorts = new List<int>();
+        try
+        {
+            return await TryPortsAsync(rotatingPorts.Append(fixedPort).Distinct(), ct, closedPorts);
+        }
+        catch (SocketException e) when (ListenerClosed(e) &&
+            closedPorts.Contains(fixedPort) && closedPorts.Any(p => p != fixedPort) && !ct.IsCancellationRequested)
+        {
+            // A relay can switch listeners between the first rotating probe and the fixed fallback.
+            // Recheck only advertised ports whose listeners refused or reset the connection, sharing one connect timeout.
+            using var handoff = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            handoff.CancelAfter(TimeSpan.FromSeconds(4));
+            try { return await TryPortsAsync(closedPorts.Where(p => p != fixedPort), handoff.Token, null); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new IOException(L.T("core.gate.connect.timeout"));
+            }
+        }
+
+        static bool ListenerClosed(SocketException error) =>
+            error.SocketErrorCode is SocketError.ConnectionRefused or SocketError.ConnectionReset;
+
+        async Task<TcpClient> TryPortsAsync(IEnumerable<int> ports, CancellationToken token, List<int>? recordClosed)
+        {
+            Exception? last = null;
+            foreach (var port in ports)
+            {
+                token.ThrowIfCancellationRequested();
+                try { return await connect(port, token); }
+                catch (Exception e) when (e is IOException or SocketException && !token.IsCancellationRequested)
+                {
+                    if (e is SocketException socketError && ListenerClosed(socketError))
+                        recordClosed?.Add(port);
+                    last = e;
+                }
+            }
+            token.ThrowIfCancellationRequested();
+            throw last ?? new IOException(L.T("core.gate.connect.timeout"));
+        }
+    }
+
+    private static async Task<TcpClient> ConnectAsync(string host, int port, CancellationToken ct, TimeSpan limit)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(limit ?? TimeSpan.FromSeconds(10));
+        timeout.CancelAfter(limit);
+        var tcp = new TcpClient();
         try
         {
             await tcp.ConnectAsync(host, port, timeout.Token);
+            return tcp;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            tcp.Dispose();
             throw new IOException(L.T("core.gate.connect.timeout"));
+        }
+        catch
+        {
+            tcp.Dispose();
+            throw;
         }
     }
 }
