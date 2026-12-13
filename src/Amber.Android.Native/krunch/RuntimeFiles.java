@@ -79,6 +79,7 @@ final class RuntimeFiles {
           "runtime-v2-" + Long.toHexString(runtime.getCrc()) + "-" + runtime.getSize();
       Path target = cache.resolve(generation);
       if (Files.isRegularFile(target.resolve("ready"))) {
+        installPhysicsFiles(target, originalMod, joml);
         bindLibraries(target, libs);
         installWorker(target, app, worker);
         return target;
@@ -100,15 +101,7 @@ final class RuntimeFiles {
         if (!Files.isRegularFile(jre.resolve("lib/modules"))
             || !Files.isRegularFile(jre.resolve("lib/server/libjvm.so")))
           throw new IOException("Incomplete Java runtime");
-        try (var source = new ZipFile(originalMod.toFile());
-            var in = asset(source, "libKrunchJniarm64.so")) {
-          Files.copy(in, temp.resolve("original.so"));
-        }
-        if (!hash(temp.resolve("original.so")).equals(PHYSICS))
-          throw new IOException("Unexpected Krunch native library");
-        Files.copy(joml, temp.resolve("joml.jar"));
-        if (!hash(temp.resolve("joml.jar")).equals(JOML))
-          throw new IOException("Unexpected JOML library");
+        installPhysicsFiles(temp, originalMod, joml);
         bindLibraries(temp, libs);
         installWorker(temp, app, worker);
         Path links = Files.createDirectory(temp.resolve("gnu"));
@@ -128,6 +121,31 @@ final class RuntimeFiles {
             for (var path : tree.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
           }
       }
+    }
+  }
+
+  private static void installPhysicsFiles(Path root, Path originalMod, Path joml) throws IOException {
+    try (var mod = new ZipFile(originalMod.toFile())) {
+      installPinned(root.resolve("original.so"), PHYSICS, () -> asset(mod, "libKrunchJniarm64.so"));
+    }
+    installPinned(root.resolve("joml.jar"), JOML, () -> Files.newInputStream(joml));
+  }
+
+  interface InputSource {
+    InputStream open() throws IOException;
+  }
+
+  static void installPinned(Path file, String digest, InputSource source) throws IOException {
+    if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && hash(file).equals(digest)) return;
+    Path next = Files.createTempFile(file.getParent(), "repair-", ".tmp");
+    try {
+      try (var in = source.open()) {
+        Files.copy(in, next, StandardCopyOption.REPLACE_EXISTING);
+      }
+      if (!hash(next).equals(digest)) throw new IOException("Unexpected contents for " + file.getFileName());
+      Files.move(next, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    } finally {
+      Files.deleteIfExists(next);
     }
   }
 
