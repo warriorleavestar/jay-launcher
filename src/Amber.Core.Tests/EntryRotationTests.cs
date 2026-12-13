@@ -296,6 +296,9 @@ public sealed class EntryRotationTests : IAsyncLifetime
         _store.SetPrivacy(PrivacyLevel.Plus);
         await Until(() => a.HeartbeatConnected && b.HeartbeatConnected, "heartbeats");
         _store.EnableRotation(Rule, TimeSpan.Zero);
+        // The invitation may choose either relay. Establish the rotating setup before testing the downgrade.
+        await Until(() => !a.FixedPortOpen && !b.FixedPortOpen && a.RotatingPorts.Count > 0 && b.RotatingPorts.Count > 0,
+            "both relays listening on rotating ports");
         using var identity = MemberIdentity.LoadOrCreate(Path.Combine(_root, "client"));
         var old = await GateClient.EnrollAsync(_store.CreateInvite("Steve", TimeSpan.FromHours(1), 1, _serverKey.PublicKey), identity);
         Assert.True(old.Network!.Level.IsSplit());
