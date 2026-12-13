@@ -26,6 +26,7 @@ on:
       - 'scripts/build-android-native.sh'
       - 'scripts/build-android-dh-zstd.sh'
       - 'scripts/build-android-krunch.sh'
+      - 'scripts/build-android-jna-512.sh'
       - 'scripts/check-android-menu-queue.sh'
       - 'scripts/check-android-scalar-queue.sh'
       - 'tests/android-native/jay_menu_queue_test.c'
