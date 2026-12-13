@@ -166,7 +166,10 @@ public static class GateProtocol
 
     /// <summary>用邀请码入服：成功返回要保存的入服信息；网关拒绝时抛 <see cref="GateRejectedException"/>；邀请无效、用过或过期时网关不回话，抛 IOException。</summary>
     public static Task<GateMembership> EnrollAsync(Stream stream, GateInvite invite, X25519KeyPair device, CancellationToken ct = default) =>
-        TimeoutAsIo(() => EnrollCoreAsync(stream, invite, device, ct), ct);
+        EnrollAsync(stream, invite, device, ct, fixedFallback: false);
+
+    internal static Task<GateMembership> EnrollAsync(Stream stream, GateInvite invite, X25519KeyPair device, CancellationToken ct, bool fixedFallback) =>
+        TimeoutAsIo(() => EnrollCoreAsync(stream, invite, device, ct, fixedFallback), ct);
 
     /// <summary>
     /// The handshake's own timeout (a gate that takes the connection and then says nothing, which an invite can point at)
@@ -181,7 +184,7 @@ public static class GateProtocol
         }
     }
 
-    private static async Task<GateMembership> EnrollCoreAsync(Stream stream, GateInvite invite, X25519KeyPair device, CancellationToken ct)
+    private static async Task<GateMembership> EnrollCoreAsync(Stream stream, GateInvite invite, X25519KeyPair device, CancellationToken ct, bool fixedFallback)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(HandshakeTimeout);
@@ -191,7 +194,7 @@ public static class GateProtocol
         try
         {
             using var hs = new NoiseHandshake(NoisePattern.XXhfspsk0, initiator: true, EnrollPrologue, psk, device);
-            (secure, serverKey) = await InitiateAsync(stream, hs, key => CryptographicOperations.FixedTimeEquals(ServerKeyHash(key), invite.ServerKeyHash), [Version2], timeout.Token);
+            (secure, serverKey) = await InitiateAsync(stream, hs, key => CryptographicOperations.FixedTimeEquals(ServerKeyHash(key), invite.ServerKeyHash), [Version2], timeout.Token, fixedFallback);
         }
         finally
         {
@@ -255,24 +258,28 @@ public static class GateProtocol
         }
     }
 
-    private static async Task<(SecureStream, byte[] ServerKey)> InitiateAsync(Stream stream, NoiseHandshake hs, Func<byte[], bool> trustServer, byte[] payload, CancellationToken ct)
+    internal sealed class HelloDisconnectedException(IOException cause) : IOException(cause.Message, cause);
+
+    private static async Task<(SecureStream, byte[] ServerKey)> InitiateAsync(Stream stream, NoiseHandshake hs, Func<byte[], bool> trustServer, byte[] payload, CancellationToken ct, bool fixedFallback = false)
     {
-        await WriteFrameAsync(stream, hs.WriteMessage([]), ct);
+        try { await WriteFrameAsync(stream, hs.WriteMessage([]), ct); }
+        catch (IOException e) when (fixedFallback && e.InnerException is System.Net.Sockets.SocketException && !ct.IsCancellationRequested)
+        {
+            // The device identity and enrollment request are only sent in the third message.
+            throw new HelloDisconnectedException(e);
+        }
         byte[] second;
         try
         {
             second = await ReadFrameAsync(stream, ct);
         }
-        catch (EndOfStreamException e)
-        {
-            // 网关对认不出的 psk 一声不吭就断开：邀请用过了、过期了，或者访问密钥不对。
-            throw new IOException(L.T("core.gate.protocol.silent"), e);
-        }
-        catch (IOException e) when (e.InnerException is System.Net.Sockets.SocketException
+        catch (IOException e) when (e is EndOfStreamException || e.InnerException is System.Net.Sockets.SocketException
             { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionReset })
         {
-            // macOS can report the same silent close as a connection reset.
-            throw new IOException(L.T("core.gate.protocol.silent"), e);
+            // An unrecognized invitation can also cause a silent close. Preserve that diagnostic.
+            var silent = new IOException(L.T("core.gate.protocol.silent"), e);
+            if (fixedFallback && !ct.IsCancellationRequested) throw new HelloDisconnectedException(silent);
+            throw silent;
         }
         hs.ReadMessage(second);
         var serverKey = hs.RemoteStaticPublicKey ?? throw new CryptographicException(L.T("core.gate.protocol.malformed"));

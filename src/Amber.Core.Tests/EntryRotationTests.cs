@@ -219,6 +219,30 @@ public sealed class EntryRotationTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task OnlyFixedFallbackMarksHelloDisconnects(bool fixedFallback, bool failOnWrite)
+    {
+        var invite = new GateInvite("gate.example", 31000, new byte[GateInvite.KeyHashLength], new byte[16],
+            new GateEntryRotation(Rule, new byte[32]));
+        using var identity = X25519KeyPair.Generate();
+        using var failed = new DisconnectDuringHello(failOnWrite);
+        var error = await Record.ExceptionAsync(() => GateProtocol.EnrollAsync(failed, invite, identity, default, fixedFallback));
+        if (fixedFallback) Assert.IsType<GateProtocol.HelloDisconnectedException>(error);
+        else Assert.IsType<IOException>(error);
+    }
+
+    private sealed class DisconnectDuringHello(bool failOnWrite) : MemoryStream
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            failOnWrite ? ValueTask.FromException(new IOException("Connection closed", new SocketException((int)SocketError.Shutdown))) : ValueTask.CompletedTask;
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromException<int>(new IOException("Connection reset", new SocketException((int)SocketError.ConnectionReset)));
+    }
+
+    [Theory]
     [InlineData(SocketError.ConnectionRefused)]
     [InlineData(SocketError.ConnectionReset)]
     public async Task HandoffRetriesClosedRotatingListenersAndStopsOnSuccess(SocketError error)
